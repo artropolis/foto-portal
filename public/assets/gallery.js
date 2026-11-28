@@ -1,6 +1,7 @@
 (function () {
   'use strict';
-  var FP = window.FP, items = FP.items, people = FP.people || [], votes = FP.votes || {};
+  var FP = window.FP, items = FP.items, people = FP.people || [], votes = FP.votes || {}, comments = FP.comments || {};
+  var LARGE = FP.large || 'l';
   var $ = function (id) { return document.getElementById(id); };
   var grid = $('grid'), lb = $('lb'), img = $('lb-img');
   var current = -1, ROW = window.innerWidth < 700 ? 130 : 240;
@@ -97,6 +98,14 @@
       c.title = byId[v[0]].name + ': ' + (v[1] === 'fav' ? 'Favorit' : 'gesperrt');
       box.appendChild(c);
     });
+    var nc = (comments[it.t] || []).length;
+    if (nc) {
+      var cb = document.createElement('b');
+      cb.className = 'cmt';
+      cb.textContent = '✎ ' + nc;
+      cb.title = nc + (nc === 1 ? ' Kommentar' : ' Kommentare');
+      box.appendChild(cb);
+    }
     a.classList.toggle('blocked', has(it, 'block'));
     a.querySelector('.vfav').classList.toggle('on', mine === 'fav');
     a.querySelector('.vblock').classList.toggle('on', mine === 'block');
@@ -115,6 +124,53 @@
     if (fav.length) parts.push('♥ ' + fav.join(', '));
     if (bl.length) parts.push('⊘ gesperrt von ' + bl.join(', '));
     $('lb-votes').textContent = parts.join('   ·   ');
+    var n = (comments[it.t] || []).length;
+    $('lb-cmt').textContent = n ? 'Kommentare (' + n + ')' : 'Kommentieren';
+    $('lb-cmt').classList.toggle('has', n > 0);
+    if (!$('lb-panel').hidden) paintComments();
+  }
+  function paintComments() {
+    var it = items[current], ul = $('lb-cmts');
+    ul.textContent = '';
+    (comments[it.t] || []).forEach(function (c) {
+      var li = document.createElement('li'), who = document.createElement('b'), when = document.createElement('span');
+      who.textContent = byId[c[1]] ? byId[c[1]].name : 'Unbekannt';
+      var d = new Date(c[3] * 1000);
+      when.textContent = ' · ' + d.toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' });
+      when.className = 'muted';
+      var p = document.createElement('p');
+      p.textContent = c[2];
+      li.appendChild(who); li.appendChild(when); li.appendChild(p);
+      ul.appendChild(li);
+    });
+    if (!ul.children.length) {
+      var e = document.createElement('li');
+      e.className = 'muted';
+      e.textContent = 'Noch keine Kommentare zu diesem Bild.';
+      ul.appendChild(e);
+    }
+    ul.scrollTop = ul.scrollHeight;
+  }
+  function sendComment(e) {
+    e.preventDefault();
+    if (!me) { askWho(); return; }
+    var it = items[current], idx = current, box = $('lb-cmttext'), body = box.value.trim();
+    if (!body) return;
+    box.disabled = true;
+    fetch('/g/' + FP.slug + '/comment', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF': FP.csrf, 'Accept': 'application/json' },
+      body: JSON.stringify({ token: it.t, person: me, body: body })
+    }).then(function (r) {
+      if (!r.ok) throw new Error();
+      return r.json();
+    }).then(function (j) {
+      comments[it.t] = j.comments[it.t] || [];
+      box.value = '';
+      paint(idx);
+    }).catch(function () {
+      alert('Der Kommentar konnte nicht gespeichert werden. Bitte erneut versuchen.');
+    }).then(function () { box.disabled = false; });
   }
   function vote(i, mark) {
     if (!me) { askWho(); return; }
@@ -147,6 +203,7 @@
       .then(function (j) {
         if (!j) return;
         votes = Array.isArray(j.votes) ? {} : j.votes;
+        comments = Array.isArray(j.comments) || !j.comments ? {} : j.comments;
         if (j.people && j.people.length !== people.length) setPeople(j.people);
         paintAll();
       })
@@ -159,6 +216,7 @@
     if (filter === 'mine') return !!me && has(it, 'fav', me);
     if (filter === 'fav') return has(it, 'fav');
     if (filter === 'block') return has(it, 'block');
+    if (filter === 'cmt') return (comments[it.t] || []).length > 0;
     return true;
   }
   function applyFilter() {
@@ -240,10 +298,11 @@
   }
   function refresh() {
     if (!FP.download || !$('dl-all')) return;
-    var n = 0, bytes = 0, all = 0;
+    var n = 0, bytes = 0, all = 0, raw = $('dl-raw').checked;
     items.forEach(function (it, i) {
-      all += it.b;
-      if (picked[i]) { n++; bytes += it.b; }
+      var size = it.b + (raw && it.r ? it.r.b : 0);
+      all += size;
+      if (picked[i]) { n++; bytes += size; }
       grid.children[i].classList.toggle('sel', !!picked[i]);
     });
     grid.classList.toggle('picking', n > 0);
@@ -264,6 +323,7 @@
     refresh();
   }
   function zip(tokens) {
+    $('zipraw').value = $('dl-raw').checked ? '1' : '';
     $('ziptokens').value = tokens.join(',');
     $('zipform').submit();
   }
@@ -273,6 +333,8 @@
       zip(Object.keys(picked).map(function (i) { return items[i].t; }));
     });
     $('dl-clear').addEventListener('click', function () { picked = {}; refresh(); });
+    $('dl-rawbox').hidden = !items.some(function (it) { return !!it.r; });
+    $('dl-raw').addEventListener('change', refresh);
     $('lb-pick').addEventListener('click', function () { toggle(current); });
   }
 
@@ -294,25 +356,29 @@
     readyBlob = null;
     $('lb-name').textContent = it.n + '  ·  ' + (i + 1) + ' / ' + items.length;
     $('lb-note').textContent = it.w ? '' : 'Für diese Datei gibt es keine Vorschau (' + it.s + ').';
-    if (it.w) { img.hidden = false; img.src = '/f/' + it.t + '/l'; } else { img.hidden = true; img.removeAttribute('src'); }
+    if (it.w) { img.hidden = false; img.src = '/f/' + it.t + '/' + LARGE; } else { img.hidden = true; img.removeAttribute('src'); }
     var dl = $('lb-dl'), save = $('lb-save');
     dl.hidden = !FP.download;
     dl.href = '/f/' + it.t + '/orig';
     dl.textContent = it.k === 'raw' ? 'RAW laden' : 'Download';
+    var rawBtn = $('lb-raw');
+    rawBtn.hidden = !(FP.download && it.r);
+    if (it.r) { rawBtn.href = '/f/' + it.r.t + '/orig'; rawBtn.textContent = 'RAW (' + it.r.s + ')'; }
     save.hidden = !(FP.download && canShare && it.w);
     save.textContent = 'Auf dem Handy sichern';
     save.disabled = false;
     $('lb-pick').hidden = !(FP.download && $('dl-all'));
-    $('lb-fav').hidden = $('lb-block').hidden = !voting;
+    $('lb-fav').hidden = $('lb-block').hidden = $('lb-cmt').hidden = !voting;
     refresh();
     paintLightbox();
     lb.hidden = false;
     document.body.style.overflow = 'hidden';
     history.replaceState(null, '', '#' + (i + 1));
     var nx = items[i + 1];
-    if (nx && nx.w) { new Image().src = '/f/' + nx.t + '/l'; }
+    if (nx && nx.w) { new Image().src = '/f/' + nx.t + '/' + LARGE; }
   }
   function close() {
+    $('lb-panel').hidden = true;
     current = -1;
     lb.hidden = true;
     img.removeAttribute('src');
@@ -322,6 +388,16 @@
   if (voting) {
     $('lb-fav').addEventListener('click', function () { vote(current, 'fav'); });
     $('lb-block').addEventListener('click', function () { vote(current, 'block'); });
+    $('lb-cmt').addEventListener('click', function () {
+      var panel = $('lb-panel');
+      panel.hidden = !panel.hidden;
+      if (!panel.hidden) { paintComments(); if (me && window.innerWidth > 700) $('lb-cmttext').focus(); }
+    });
+    $('lb-panel-close').addEventListener('click', function () { $('lb-panel').hidden = true; });
+    $('lb-cmtform').addEventListener('submit', sendComment);
+    $('lb-cmttext').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) sendComment(e);
+    });
   }
 
   // Öffnet das Teilen-Menü des Telefons; dort steht „Bild sichern“ bzw. die Galerie-App.
@@ -359,7 +435,12 @@
   $('lb-next').addEventListener('click', function () { step(1); });
   document.addEventListener('keydown', function (e) {
     if (lb.hidden) return;
-    if (e.key === 'Escape') close();
+    if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') {
+      if (e.key === 'Escape') e.target.blur();
+      return;
+    }
+    if (e.key === 'Escape') { if (!$('lb-panel').hidden) { $('lb-panel').hidden = true; return; } close(); }
+    if (e.key === 'Escape') return;
     if (e.key === 'ArrowLeft') step(-1);
     if (e.key === 'ArrowRight') step(1);
     if (voting && (e.key === 'f' || e.key === 'F')) vote(current, 'fav');

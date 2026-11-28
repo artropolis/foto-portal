@@ -33,30 +33,36 @@ foreach ($files as $f) { $byToken[$f['token']] = $f; }
   <ul id="files" class="tiles"></ul>
 
   <?php if ($people): ?>
-  <div class="row"><h2>Favoriten und Sperren</h2><span class="muted" id="vcount"></span></div>
+  <div class="row"><h2>Favoriten, Sperren und Kommentare</h2><span class="muted" id="vcount"></span></div>
   <div class="filters" id="vfilters">
     <button class="btn on" data-f="any">Alle markierten</button>
     <button class="btn" data-f="fav">Favoriten</button>
     <button class="btn" data-f="allfav">Favorit von allen</button>
     <button class="btn" data-f="block">Gesperrt</button>
     <button class="btn" data-f="mixed">Umstritten</button>
+    <button class="btn" data-f="cmt">Mit Kommentar</button>
     <button class="btn ghost" id="vcopy" type="button">Dateinamen kopieren</button>
   </div>
   <div class="tablewrap">
   <table class="votes" id="vtable">
-    <thead><tr><th></th><th>Datei</th><?php foreach ($people as $p): ?><th><?= e($p['name']) ?></th><?php endforeach ?></tr></thead>
+    <thead><tr><th></th><th>Datei</th><?php foreach ($people as $p): ?><th><?= e($p['name']) ?></th><?php endforeach ?><th>Kommentare</th></tr></thead>
     <tbody>
     <?php foreach ($files as $f):
         $v = [];
         foreach ($votes[$f['token']] ?? [] as [$pid, $mark]) { $v[$pid] = $mark; }
-        if (!$v) { continue; }
+        $cm = $comments[$f['token']] ?? [];
+        if (!$v && !$cm) { continue; }
         $fav = count(array_keys($v, 'fav')); $block = count(array_keys($v, 'block')); ?>
-      <tr data-fav="<?= $fav ?>" data-block="<?= $block ?>" data-name="<?= e(pathinfo($f['name'], PATHINFO_FILENAME)) ?>">
+      <tr data-fav="<?= $fav ?>" data-block="<?= $block ?>" data-cmt="<?= count($cm) ?>" data-name="<?= e(pathinfo($f['name'], PATHINFO_FILENAME)) ?>">
         <td><?php if ($f['w']): ?><img src="/f/<?= e($f['token']) ?>/t" alt="" loading="lazy"><?php endif ?></td>
         <td><?= e($f['name']) ?></td>
         <?php foreach ($people as $p): $mk = $v[$p['id']] ?? null; ?>
         <td class="<?= e((string) $mk) ?>"><?= $mk === 'fav' ? '♥' : ($mk === 'block' ? '⊘' : '·') ?></td>
         <?php endforeach ?>
+        <td class="cmts"><?php $names = array_column($people, 'name', 'id'); foreach ($cm as [$cid, $pid, $body]): ?>
+          <div><b><?= e($names[$pid] ?? '?') ?>:</b> <?= nl2br(e($body)) ?>
+            <form method="post" action="/admin/gallery/<?= (int) $g['id'] ?>/uncomment" onsubmit="return confirm('Kommentar löschen?')"><input type="hidden" name="csrf" value="<?= e(csrf()) ?>"><input type="hidden" name="comment" value="<?= (int) $cid ?>"><button title="Kommentar löschen" aria-label="Kommentar löschen">✕</button></form></div>
+        <?php endforeach ?></td>
       </tr>
     <?php endforeach ?>
     </tbody>
@@ -70,7 +76,7 @@ foreach ($files as $f) { $byToken[$f['token']] = $f; }
       cur = f; var n = 0;
       rows.forEach(function (r) {
         var fav = +r.dataset.fav, bl = +r.dataset.block;
-        var ok = f === 'any' || (f === 'fav' && fav > 0) || (f === 'allfav' && fav === total) || (f === 'block' && bl > 0) || (f === 'mixed' && fav > 0 && bl > 0);
+        var ok = f === 'any' || (f === 'cmt' && +r.dataset.cmt > 0) || (f === 'fav' && fav > 0) || (f === 'allfav' && fav === total) || (f === 'block' && bl > 0) || (f === 'mixed' && fav > 0 && bl > 0);
         r.hidden = !ok; if (ok) n++;
       });
       document.getElementById('vcount').textContent = n + ' Bilder';
@@ -108,6 +114,7 @@ foreach ($files as $f) { $byToken[$f['token']] = $f; }
         <?php endforeach ?>
         <p class="muted">Beim Wechsel des Kunden werden die bisherigen Favoriten und Sperren dieser Galerie gelöscht.</p>
       </fieldset>
+      <label class="check"><input type="checkbox" name="watermark" value="1"<?= $g['watermark'] ? ' checked' : '' ?>> Wasserzeichen auf der Großansicht</label>
       <label class="check"><input type="checkbox" name="allow_download" value="1"<?= $g['allow_download'] ? ' checked' : '' ?>> Download der Originale erlauben</label>
       <button class="btn primary">Speichern</button>
     </form>

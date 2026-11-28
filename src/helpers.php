@@ -158,6 +158,7 @@ function delete_file_row(array $f): void
     @unlink(DATA_DIR . '/originals/' . $f['disk']);
     @unlink(Preview::path($f, 't'));
     @unlink(Preview::path($f, 'l'));
+    @unlink(Preview::path($f, 'w'));
     Db::run('DELETE FROM files WHERE id = ?', [$f['id']]);
 }
 
@@ -219,4 +220,51 @@ function logo(bool $big = false, ?array $client = null): string
 function homepage_label(): string
 {
     return preg_replace('#^https?://(www\.)?#', '', rtrim(HOMEPAGE, '/')) ?? HOMEPAGE;
+}
+
+/**
+ * RAW und JPG mit gleichem Dateinamen gehören zusammen: Das JPG wird gezeigt, das RAW hängt als Download daran.
+ * @return array{0: array<int, array>, 1: array<int, array>} [JPG-Id => RAW-Datei], [RAW-Id => JPG-Datei]
+ */
+function pairs(array $files): array
+{
+    $jpg = [];
+    foreach ($files as $f) {
+        if ($f['kind'] === 'image') {
+            $jpg[mb_strtolower(pathinfo($f['name'], PATHINFO_FILENAME))] = $f;
+        }
+    }
+    $raws = [];
+    $primaries = [];
+    foreach ($files as $f) {
+        $base = mb_strtolower(pathinfo($f['name'], PATHINFO_FILENAME));
+        if ($f['kind'] === 'raw' && isset($jpg[$base]) && !isset($raws[$jpg[$base]['id']])) {
+            $raws[$jpg[$base]['id']] = $f;
+            $primaries[$f['id']] = $jpg[$base];
+        }
+    }
+    return [$raws, $primaries];
+}
+
+/** Markierungen und Kommentare vom RAW auf das zugehörige JPG umhängen. */
+function merge_pairs(int $galleryId): void
+{
+    $files = Db::all('SELECT * FROM files WHERE gallery_id = ? AND status = "ready"', [$galleryId]);
+    foreach (pairs($files)[1] as $rawId => $jpg) {
+        Db::run('UPDATE OR IGNORE votes SET file_id = ? WHERE file_id = ?', [$jpg['id'], $rawId]);
+        Db::run('DELETE FROM votes WHERE file_id = ?', [$rawId]);
+        Db::run('UPDATE comments SET file_id = ? WHERE file_id = ?', [$jpg['id'], $rawId]);
+    }
+}
+
+/** @return array<string, list<array{0:int,1:int,2:string,3:int}>> Kommentare je Datei-Kennung */
+function comments_of(int $galleryId, ?int $fileId = null): array
+{
+    $rows = Db::all('SELECT f.token, c.id, c.person_id, c.body, c.created_at FROM comments c JOIN files f ON f.id = c.file_id
+        WHERE f.gallery_id = ?' . ($fileId ? ' AND f.id = ' . (int) $fileId : '') . ' ORDER BY c.id', [$galleryId]);
+    $out = [];
+    foreach ($rows as $r) {
+        $out[$r['token']][] = [(int) $r['id'], (int) $r['person_id'], $r['body'], (int) $r['created_at']];
+    }
+    return $out;
 }

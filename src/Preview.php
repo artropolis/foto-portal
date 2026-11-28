@@ -78,6 +78,51 @@ final class Preview
         return ['ok' => true, 'w' => $res[0], 'h' => $res[1], 'note' => $note];
     }
 
+    /** Großansicht mit Wasserzeichen; wird beim ersten Abruf erzeugt und dann wiederverwendet. */
+    public static function watermarked(array $file): string
+    {
+        $target = self::path($file, 'w');
+        $source = self::path($file, 'l');
+        if (is_file($target) && filemtime($target) >= filemtime($source)) {
+            return $target;
+        }
+        $img = @imagecreatefromjpeg($source);
+        $logo = @imagecreatefrompng(dirname(__DIR__) . '/public/assets/logo.png');
+        if (!$img || !$logo) {
+            return $source;
+        }
+        $w = imagesx($img);
+        $h = imagesy($img);
+        imagealphablending($img, true);
+        $stamp = function (int $size, int $alpha) use ($logo) {
+            $s = imagecreatetruecolor($size, $size);
+            imagealphablending($s, false);
+            imagesavealpha($s, true);
+            imagefill($s, 0, 0, imagecolorallocatealpha($s, 0, 0, 0, 127));
+            imagecopyresampled($s, $logo, 0, 0, 0, 0, $size, $size, imagesx($logo), imagesy($logo));
+            // Durchsichtiger machen: Alpha je Bildpunkt anheben.
+            imagefilter($s, IMG_FILTER_COLORIZE, 0, 0, 0, $alpha);
+            return $s;
+        };
+        // Raster kleiner Logos über das ganze Bild, dazu ein großes in der Mitte.
+        $small = max(60, (int) (min($w, $h) * 0.11));
+        $tile = $stamp($small, 100);
+        $step = (int) ($small * 2.6);
+        for ($y = (int) ($step * 0.3), $row = 0; $y < $h; $y += $step, $row++) {
+            for ($x = (int) ($step * ($row % 2 ? 0.8 : 0.15)); $x < $w; $x += $step) {
+                imagecopy($img, $tile, $x, $y, 0, 0, $small, $small);
+            }
+        }
+        $big = (int) (min($w, $h) * 0.42);
+        $center = $stamp($big, 88);
+        imagecopy($img, $center, (int) (($w - $big) / 2), (int) (($h - $big) / 2), 0, 0, $big, $big);
+        imageinterlace($img, true);
+        ob_start();
+        imagejpeg($img, null, 82);
+        self::atomicWrite($target, ob_get_clean());
+        return $target;
+    }
+
     /** Reicht der Arbeitsspeicher, um das Bild zu öffnen? Verhindert einen harten Abbruch. */
     private static function fits(int $w, int $h): bool
     {

@@ -110,6 +110,20 @@ final class Db
             }
             $pdo->exec('PRAGMA user_version = 4');
         }
+        if ($version < 5) {
+            $pdo->exec('
+                CREATE TABLE comments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+                    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+                    body TEXT NOT NULL,
+                    created_at INTEGER NOT NULL
+                );
+                CREATE INDEX comments_file ON comments(file_id);
+                ALTER TABLE galleries ADD COLUMN watermark INTEGER NOT NULL DEFAULT 0;
+                PRAGMA user_version = 5;
+            ');
+        }
     }
 
     /** Schreibt eine in sich stimmige Kopie der Datenbank, auch während jemand gerade abstimmt. */

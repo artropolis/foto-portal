@@ -62,7 +62,7 @@ if (preg_match('#^/c/([a-z0-9-]+)$#', $path, $m)) {
     exit;
 }
 
-if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join)?$#', $path, $m)) {
+if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join|/comment)?$#', $path, $m)) {
     $g = Db::one('SELECT * FROM galleries WHERE slug = ?', [$m[1]]);
     if (!$g) {
         fail(404, 'Diese Galerie gibt es nicht oder nicht mehr.');
@@ -86,7 +86,22 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join)?$#', $path, $
     $client = $g['client_id'] ? Db::one('SELECT * FROM clients WHERE id = ?', [$g['client_id']]) : null;
     if (($m[2] ?? '') === '/votes') {
         session_write_close();
-        json_out(['votes' => votes_of((int) $g['id']), 'people' => $people]);
+        json_out(['votes' => votes_of((int) $g['id']), 'people' => $people, 'comments' => comments_of((int) $g['id'])]);
+    }
+    if (($m[2] ?? '') === '/comment') {
+        if (!$isPost) {
+            fail(405, 'Nicht erlaubt.');
+        }
+        check_csrf();
+        $in = json_decode(file_get_contents('php://input') ?: '', true) ?: [];
+        $person = (int) ($in['person'] ?? 0);
+        $body = mb_substr(trim((string) ($in['body'] ?? '')), 0, 1000);
+        $f = Db::one('SELECT id FROM files WHERE token = ? AND gallery_id = ? AND status = "ready"', [(string) ($in['token'] ?? ''), $g['id']]);
+        if (!$f || !in_array($person, array_column($people, 'id')) || $body === '') {
+            fail(400, 'Ungültige Angaben.');
+        }
+        Db::run('INSERT INTO comments (file_id, person_id, body, created_at) VALUES (?, ?, ?, ?)', [$f['id'], $person, $body, time()]);
+        json_out(['comments' => comments_of((int) $g['id'], (int) $f['id'])]);
     }
     if (($m[2] ?? '') === '/join') {
         // Offene Namensabfrage: Name eintragen, vorhandene Namen werden wiederverwendet.
@@ -142,8 +157,15 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join)?$#', $path, $
         @set_time_limit(0);
         ignore_user_abort(false);
         $entries = [];
+        $primaries = pairs($files)[1];
+        $withRaw = !empty($_POST['raw']);
         foreach ($files as $f) {
-            if ($want && !isset($want[$f['token']])) {
+            if (isset($primaries[$f['id']])) {
+                // RAW zu einem JPG: nur auf Wunsch, und nur wenn das JPG dabei ist.
+                if (!$withRaw || ($want && !isset($want[$primaries[$f['id']]['token']]))) {
+                    continue;
+                }
+            } elseif ($want && !isset($want[$f['token']])) {
                 continue;
             }
             $p = DATA_DIR . '/originals/' . $f['disk'];
@@ -173,8 +195,8 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join)?$#', $path, $
     exit;
 }
 
-if (preg_match('#^/f/([a-z0-9]{16})/(t|l|orig|share)$#', $path, $m)) {
-    $f = Db::one('SELECT f.*, g.password_hash, g.allow_download, g.id AS gid FROM files f JOIN galleries g ON g.id = f.gallery_id WHERE f.token = ? AND f.status = "ready"', [$m[1]]);
+if (preg_match('#^/f/([a-z0-9]{16})/(t|l|w|orig|share)$#', $path, $m)) {
+    $f = Db::one('SELECT f.*, g.password_hash, g.allow_download, g.watermark, g.id AS gid FROM files f JOIN galleries g ON g.id = f.gallery_id WHERE f.token = ? AND f.status = "ready"', [$m[1]]);
     if (!$f) {
         http_response_code(404);
         exit;
@@ -188,8 +210,16 @@ if (preg_match('#^/f/([a-z0-9]{16})/(t|l|orig|share)$#', $path, $m)) {
     $mayDownload = is_admin() || $f['allow_download'];
     $orig = DATA_DIR . '/originals/' . $f['disk'];
     $base = pathinfo($f['name'], PATHINFO_FILENAME);
-    if ($variant === 't' || $variant === 'l') {
-        send_file(Preview::path($f, $variant), 'image/jpeg', null, true);
+    $marked = $f['watermark'] && !is_admin();
+    if ($variant === 't') {
+        send_file(Preview::path($f, 't'), 'image/jpeg', null, true);
+    }
+    if ($variant === 'w' || ($variant === 'l' && $marked)) {
+        session_write_close();
+        send_file(Preview::watermarked($f), 'image/jpeg', null, $variant === 'w');
+    }
+    if ($variant === 'l') {
+        send_file(Preview::path($f, 'l'), 'image/jpeg', null, true);
     }
     if (!$mayDownload) {
         http_response_code(403);
@@ -200,7 +230,7 @@ if (preg_match('#^/f/([a-z0-9]{16})/(t|l|orig|share)$#', $path, $m)) {
         if ($f['kind'] === 'image' && preg_match('/\.jpe?g$/i', $f['name'])) {
             send_file($orig, 'image/jpeg', null, true);
         }
-        send_file(Preview::path($f, 'l'), 'image/jpeg', null, true);
+        send_file($marked ? Preview::watermarked($f) : Preview::path($f, 'l'), 'image/jpeg', null, !$marked);
     }
     send_file($orig, 'application/octet-stream', $f['name'], false);
 }
@@ -347,7 +377,7 @@ if ($path === '/admin/gallery/create' && $isPost) {
     redirect('/admin/gallery/' . Db::pdo()->lastInsertId());
 }
 
-if (preg_match('#^/admin/gallery/(\d+)(/save|/delete)?$#', $path, $m)) {
+if (preg_match('#^/admin/gallery/(\d+)(/save|/delete|/uncomment)?$#', $path, $m)) {
     $g = Db::one('SELECT * FROM galleries WHERE id = ?', [$m[1]]);
     if (!$g) {
         fail(404, 'Galerie nicht gefunden.');
@@ -366,9 +396,10 @@ if (preg_match('#^/admin/gallery/(\d+)(/save|/delete)?$#', $path, $m)) {
         if ($cid !== ($g['client_id'] === null ? null : (int) $g['client_id'])) {
             // Beim Wechsel des Kunden passen die bisherigen Stimmen nicht mehr zu den Personen.
             Db::run('DELETE FROM votes WHERE file_id IN (SELECT id FROM files WHERE gallery_id = ?)', [$g['id']]);
+            Db::run('DELETE FROM comments WHERE file_id IN (SELECT id FROM files WHERE gallery_id = ?)', [$g['id']]);
         }
-        Db::run('UPDATE galleries SET title = ?, password_hash = ?, allow_download = ?, client_id = ? WHERE id = ?',
-            [mb_substr($title, 0, 120), $hash, empty($_POST['allow_download']) ? 0 : 1, $cid, $g['id']]);
+        Db::run('UPDATE galleries SET title = ?, password_hash = ?, allow_download = ?, watermark = ?, client_id = ? WHERE id = ?',
+            [mb_substr($title, 0, 120), $hash, empty($_POST['allow_download']) ? 0 : 1, empty($_POST['watermark']) ? 0 : 1, $cid, $g['id']]);
         redirect('/admin/gallery/' . $g['id'] . '?saved=1');
     }
     if ($action === '/delete' && $isPost) {
@@ -383,11 +414,15 @@ if (preg_match('#^/admin/gallery/(\d+)(/save|/delete)?$#', $path, $m)) {
         Db::run('DELETE FROM galleries WHERE id = ?', [$g['id']]);
         redirect($g['client_id'] ? '/admin/client/' . $g['client_id'] : '/admin');
     }
+    if ($action === '/uncomment' && $isPost) {
+        Db::run('DELETE FROM comments WHERE id = ? AND file_id IN (SELECT id FROM files WHERE gallery_id = ?)', [(int) ($_POST['comment'] ?? 0), $g['id']]);
+        redirect('/admin/gallery/' . $g['id']);
+    }
     $files = Db::all('SELECT * FROM files WHERE gallery_id = ? AND status != "uploading" ORDER BY name COLLATE NOCASE', [$g['id']]);
     render('admin_gallery', ['g' => $g, 'files' => $files,
         'clients' => Db::all('SELECT id, name FROM clients ORDER BY name COLLATE NOCASE'),
         'people' => people_of($g['client_id'] === null ? null : (int) $g['client_id']),
-        'votes' => votes_of((int) $g['id'])]);
+        'votes' => votes_of((int) $g['id']), 'comments' => comments_of((int) $g['id'])]);
     exit;
 }
 
@@ -501,6 +536,8 @@ switch ($path) {
             [$file['gallery_id'], $file['name'], $file['id']]) as $old) {
             delete_file_row($old);
         }
+        @unlink(Preview::path($file, 'w'));
+        merge_pairs((int) $file['gallery_id']);
         json_out(['file' => file_json(Db::one('SELECT * FROM files WHERE id = ?', [$file['id']]))]);
 
     case '/admin/api/file/delete':
