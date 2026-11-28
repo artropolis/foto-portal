@@ -15,9 +15,9 @@ Kundengalerien für clients.arne-mueseler.com. PHP 8 und SQLite, keine weiteren 
 
 ## Stand
 
-Vorhanden: Kommentare je Bild, Wasserzeichen auf der Großansicht, RAW und JPG gleichen Namens als ein Bild, Kundenordner mit Personen, Favoriten und Sperren je Person, ZIP-Sammeldownload mit Auswahl, Galerien anlegen, Hochladen in Teilstücken mit Fortsetzen, Vorschau für JPG, PNG, CR2, CR3, DNG, Passwortschutz, Großansicht, Einzeldownload, Sichern am Handy.
+Vorhanden: Videos abspielen, Passwort zurücksetzen und Benachrichtigungen per E-Mail, Zähler bei vielen Abstimmenden, Kommentare je Bild, Wasserzeichen auf der Großansicht, RAW und JPG gleichen Namens als ein Bild, Kundenordner mit Personen, Favoriten und Sperren je Person, ZIP-Sammeldownload mit Auswahl, Galerien anlegen, Hochladen in Teilstücken mit Fortsetzen, Vorschau für JPG, PNG, CR2, CR3, DNG, Passwortschutz, Großansicht, Einzeldownload, Sichern am Handy.
 
-Offen: Video-Wiedergabe, RAW-Entwicklung für Drohnen-DNG, Passwort zurücksetzen.
+Offen: RAW-Entwicklung für Drohnen-DNG.
 
 ## Sicherung und Überwachung
 

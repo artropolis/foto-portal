@@ -78,11 +78,14 @@ final class Preview
         return ['ok' => true, 'w' => $res[0], 'h' => $res[1], 'note' => $note];
     }
 
-    /** Großansicht mit Wasserzeichen; wird beim ersten Abruf erzeugt und dann wiederverwendet. */
-    public static function watermarked(array $file): string
+    /** Vorschau mit Wasserzeichen-Raster (Großansicht oder Kachel); wird beim ersten Abruf erzeugt und dann wiederverwendet. */
+    public static function watermarked(array $file, string $variant = 'l'): string
     {
-        $target = self::path($file, 'w');
-        $source = self::path($file, 'l');
+        $target = self::path($file, $variant === 't' ? 'tw' : 'w');
+        $source = self::path($file, $variant);
+        if (!is_file($source)) {
+            return $source;
+        }
         if (is_file($target) && filemtime($target) >= filemtime($source)) {
             return $target;
         }
@@ -94,33 +97,36 @@ final class Preview
         $w = imagesx($img);
         $h = imagesy($img);
         imagealphablending($img, true);
-        $stamp = function (int $size, int $alpha) use ($logo) {
-            $s = imagecreatetruecolor($size, $size);
-            imagealphablending($s, false);
-            imagesavealpha($s, true);
-            imagefill($s, 0, 0, imagecolorallocatealpha($s, 0, 0, 0, 127));
-            imagecopyresampled($s, $logo, 0, 0, 0, 0, $size, $size, imagesx($logo), imagesy($logo));
-            // Durchsichtiger machen: Alpha je Bildpunkt anheben.
-            imagefilter($s, IMG_FILTER_COLORIZE, 0, 0, 0, $alpha);
-            return $s;
-        };
-        // Raster kleiner Logos über das ganze Bild, dazu ein großes in der Mitte.
-        $small = max(60, (int) (min($w, $h) * 0.11));
-        $tile = $stamp($small, 100);
-        $step = (int) ($small * 2.6);
-        for ($y = (int) ($step * 0.3), $row = 0; $y < $h; $y += $step, $row++) {
-            for ($x = (int) ($step * ($row % 2 ? 0.8 : 0.15)); $x < $w; $x += $step) {
-                imagecopy($img, $tile, $x, $y, 0, 0, $small, $small);
+        $size = max(44, (int) (min($w, $h) * 0.13));
+        $tile = imagecreatetruecolor($size, $size);
+        imagealphablending($tile, false);
+        imagesavealpha($tile, true);
+        imagefill($tile, 0, 0, imagecolorallocatealpha($tile, 0, 0, 0, 127));
+        imagecopyresampled($tile, $logo, 0, 0, 0, 0, $size, $size, imagesx($logo), imagesy($logo));
+        // Durchsichtiger machen: Alpha je Bildpunkt anheben.
+        imagefilter($tile, IMG_FILTER_COLORIZE, 0, 0, 0, 92);
+        $step = (int) ($size * 2.1);
+        for ($y = (int) ($step * 0.2), $row = 0; $y < $h; $y += $step, $row++) {
+            for ($x = (int) ($step * ($row % 2 ? 0.7 : 0.1)); $x < $w; $x += $step) {
+                imagecopy($img, $tile, $x, $y, 0, 0, $size, $size);
             }
         }
-        $big = (int) (min($w, $h) * 0.42);
-        $center = $stamp($big, 88);
-        imagecopy($img, $center, (int) (($w - $big) / 2), (int) (($h - $big) / 2), 0, 0, $big, $big);
         imageinterlace($img, true);
         ob_start();
-        imagejpeg($img, null, 82);
+        imagejpeg($img, null, $variant === 't' ? 78 : 82);
         self::atomicWrite($target, ob_get_clean());
         return $target;
+    }
+
+    /** Vorschau aus einem fertigen Bild erzeugen, z. B. dem Standbild eines Videos. */
+    public static function fromImage(array $file, string $src): ?array
+    {
+        $dir = dirname(self::path($file, 't'));
+        if (!is_dir($dir)) {
+            mkdir($dir, 0750, true);
+        }
+        @ini_set('memory_limit', '1024M');
+        return self::render($src, 1, $file);
     }
 
     /** Reicht der Arbeitsspeicher, um das Bild zu öffnen? Verhindert einen harten Abbruch. */

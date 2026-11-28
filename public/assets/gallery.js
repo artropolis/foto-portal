@@ -1,9 +1,9 @@
 (function () {
   'use strict';
   var FP = window.FP, items = FP.items, people = FP.people || [], votes = FP.votes || {}, comments = FP.comments || {};
-  var LARGE = FP.large || 'l';
+  var LARGE = FP.large || 'l', THUMB = FP.thumb || 't';
   var $ = function (id) { return document.getElementById(id); };
-  var grid = $('grid'), lb = $('lb'), img = $('lb-img');
+  var grid = $('grid'), lb = $('lb'), img = $('lb-img'), video = $('lb-video');
   var current = -1, ROW = window.innerWidth < 700 ? 130 : 240;
   var voting = people.length > 0 || !!FP.open, me = null, filter = 'all';
 
@@ -90,7 +90,21 @@
     if (!voting) return;
     var it = items[i], a = grid.children[i], box = a.querySelector('.marks'), mine = myMark(it);
     box.textContent = '';
-    (votes[it.t] || []).forEach(function (v) {
+    var list = (votes[it.t] || []).filter(function (v) { return byId[v[0]]; });
+    if (list.length > 4) {
+      // Viele Abstimmende: Zähler statt einzelner Kürzel.
+      ['fav', 'block'].forEach(function (mark) {
+        var n = list.filter(function (v) { return v[1] === mark; }).length;
+        if (!n) return;
+        var c = document.createElement('b');
+        c.className = mark + ' count';
+        c.textContent = (mark === 'fav' ? '♥ ' : '⊘ ') + n;
+        c.title = names(it, mark).join(', ');
+        box.appendChild(c);
+      });
+      list = [];
+    }
+    list.forEach(function (v) {
       if (!byId[v[0]]) return;
       var c = document.createElement('b');
       c.className = v[1];
@@ -258,13 +272,19 @@
       im.loading = 'lazy';
       im.decoding = 'async';
       im.alt = it.n;
-      im.src = '/f/' + it.t + '/t';
+      im.src = '/f/' + it.t + '/' + THUMB;
       a.appendChild(im);
     } else {
       var ph = document.createElement('span');
       ph.className = 'ph';
       ph.textContent = it.n + ' · ' + it.s;
       a.appendChild(ph);
+    }
+    if (it.k === 'video') {
+      var play = document.createElement('span');
+      play.className = 'play';
+      play.textContent = '▶';
+      a.appendChild(play);
     }
     if (FP.download) {
       var pk = document.createElement('button');
@@ -356,7 +376,15 @@
     readyBlob = null;
     $('lb-name').textContent = it.n + '  ·  ' + (i + 1) + ' / ' + items.length;
     $('lb-note').textContent = it.w ? '' : 'Für diese Datei gibt es keine Vorschau (' + it.s + ').';
-    if (it.w) { img.hidden = false; img.src = '/f/' + it.t + '/' + LARGE; } else { img.hidden = true; img.removeAttribute('src'); }
+    stopVideo();
+    if (it.k === 'video') {
+      img.hidden = true;
+      img.removeAttribute('src');
+      video.hidden = false;
+      if (it.w) video.poster = '/f/' + it.t + '/' + LARGE; else video.removeAttribute('poster');
+      video.src = '/f/' + it.t + '/v';
+      $('lb-note').textContent = '';
+    } else if (it.w) { img.hidden = false; img.src = '/f/' + it.t + '/' + LARGE; } else { img.hidden = true; img.removeAttribute('src'); }
     var dl = $('lb-dl'), save = $('lb-save');
     dl.hidden = !FP.download;
     dl.href = '/f/' + it.t + '/orig';
@@ -364,7 +392,7 @@
     var rawBtn = $('lb-raw');
     rawBtn.hidden = !(FP.download && it.r);
     if (it.r) { rawBtn.href = '/f/' + it.r.t + '/orig'; rawBtn.textContent = 'RAW (' + it.r.s + ')'; }
-    save.hidden = !(FP.download && canShare && it.w);
+    save.hidden = !(FP.download && canShare && it.w && it.k !== 'video');
     save.textContent = 'Auf dem Handy sichern';
     save.disabled = false;
     $('lb-pick').hidden = !(FP.download && $('dl-all'));
@@ -377,7 +405,17 @@
     var nx = items[i + 1];
     if (nx && nx.w) { new Image().src = '/f/' + nx.t + '/' + LARGE; }
   }
+  function stopVideo() {
+    if (!video.hidden) { video.pause(); video.removeAttribute('src'); video.load(); }
+    video.hidden = true;
+  }
+  video.addEventListener('error', function () {
+    if (!video.hidden && video.getAttribute('src')) {
+      $('lb-note').textContent = 'Dieses Video kann der Browser nicht abspielen' + (FP.download ? '. Bitte über „Download“ laden.' : '.');
+    }
+  });
   function close() {
+    stopVideo();
     $('lb-panel').hidden = true;
     current = -1;
     lb.hidden = true;

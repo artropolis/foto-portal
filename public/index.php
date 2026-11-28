@@ -25,6 +25,9 @@ if ($path === '/health') {
     $checks['storage'] = @file_put_contents($probe, 'x') === 1 && @unlink($probe)
         && is_dir(DATA_DIR . '/originals') && is_dir(DATA_DIR . '/previews');
     $ok = !in_array(false, $checks, true);
+    if ($ok) {
+        try { flush_notifications(true); } catch (Throwable $e) { error_log($e->getMessage()); }
+    }
     http_response_code($ok ? 200 : 503);
     header('Cache-Control: no-store');
     json_out(['ok' => $ok] + $checks);
@@ -100,7 +103,9 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join|/comment)?$#',
         if (!$f || !in_array($person, array_column($people, 'id')) || $body === '') {
             fail(400, 'Ungültige Angaben.');
         }
-        Db::run('INSERT INTO comments (file_id, person_id, body, created_at) VALUES (?, ?, ?, ?)', [$f['id'], $person, $body, time()]);
+        // Eigene Kommentare (angemeldet) lösen keine Benachrichtigung aus.
+        Db::run('INSERT INTO comments (file_id, person_id, body, created_at, notified) VALUES (?, ?, ?, ?, ?)', [$f['id'], $person, $body, time(), is_admin() ? 1 : 0]);
+        flush_notifications();
         json_out(['comments' => comments_of((int) $g['id'], (int) $f['id'])]);
     }
     if (($m[2] ?? '') === '/join') {
@@ -195,7 +200,7 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join|/comment)?$#',
     exit;
 }
 
-if (preg_match('#^/f/([a-z0-9]{16})/(t|l|w|orig|share)$#', $path, $m)) {
+if (preg_match('#^/f/([a-z0-9]{16})/(t|tw|l|w|v|orig|share)$#', $path, $m)) {
     $f = Db::one('SELECT f.*, g.password_hash, g.allow_download, g.watermark, g.id AS gid FROM files f JOIN galleries g ON g.id = f.gallery_id WHERE f.token = ? AND f.status = "ready"', [$m[1]]);
     if (!$f) {
         http_response_code(404);
@@ -211,6 +216,18 @@ if (preg_match('#^/f/([a-z0-9]{16})/(t|l|w|orig|share)$#', $path, $m)) {
     $orig = DATA_DIR . '/originals/' . $f['disk'];
     $base = pathinfo($f['name'], PATHINFO_FILENAME);
     $marked = $f['watermark'] && !is_admin();
+    if ($variant === 'v') {
+        // Video in der Galerie abspielen: Original mit Unterstützung für Vor- und Zurückspulen.
+        if ($f['kind'] !== 'video') {
+            http_response_code(404);
+            exit;
+        }
+        send_file($orig, video_mime($f['name']), null, false);
+    }
+    if ($variant === 'tw' || ($variant === 't' && $marked)) {
+        session_write_close();
+        send_file(Preview::watermarked($f, 't'), 'image/jpeg', null, $variant === 'tw');
+    }
     if ($variant === 't') {
         send_file(Preview::path($f, 't'), 'image/jpeg', null, true);
     }
@@ -286,6 +303,53 @@ if ($path === '/admin/login') {
     exit;
 }
 
+if ($path === '/admin/reset') {
+    $sent = false;
+    if ($isPost) {
+        check_csrf();
+        $to = Db::setting('admin_email');
+        if ($to && (int) Db::setting('reset_sent') < time() - 300) {
+            $token = bin2hex(random_bytes(24));
+            Db::setSetting('reset_hash', hash('sha256', $token));
+            Db::setSetting('reset_until', (string) (time() + 3600));
+            Db::setSetting('reset_sent', (string) time());
+            send_mail($to, 'Passwort für das Foto-Portal zurücksetzen',
+                "Über diesen Link kannst du ein neues Passwort festlegen. Er gilt eine Stunde.\n\n"
+                . base_url() . '/admin/reset/' . $token . "\n\nWenn du das nicht angefordert hast, kannst du diese E-Mail ignorieren.\n");
+        }
+        $sent = true;
+    }
+    render('reset', ['mode' => 'request', 'sent' => $sent, 'error' => null]);
+    exit;
+}
+
+if (preg_match('#^/admin/reset/([a-f0-9]{48})$#', $path, $m)) {
+    $valid = Db::setting('reset_hash') && hash_equals((string) Db::setting('reset_hash'), hash('sha256', $m[1]))
+        && (int) Db::setting('reset_until') > time();
+    if (!$valid) {
+        fail(400, 'Dieser Link ist abgelaufen oder wurde schon benutzt. Bitte fordere einen neuen an.');
+    }
+    $error = null;
+    if ($isPost) {
+        check_csrf();
+        $pw = (string) ($_POST['password'] ?? '');
+        if (strlen($pw) < 12) {
+            $error = 'Bitte mindestens 12 Zeichen.';
+        } elseif ($pw !== ($_POST['password2'] ?? '')) {
+            $error = 'Die beiden Eingaben stimmen nicht überein.';
+        } else {
+            Db::setSetting('admin_hash', password_hash($pw, PASSWORD_DEFAULT));
+            Db::setSetting('reset_hash', '');
+            Db::setSetting('login_fails', '[]');
+            session_regenerate_id(true);
+            $_SESSION['admin'] = true;
+            redirect('/admin');
+        }
+    }
+    render('reset', ['mode' => 'set', 'sent' => false, 'error' => $error]);
+    exit;
+}
+
 if (!str_starts_with($path, '/admin')) {
     fail(404, 'Seite nicht gefunden.');
 }
@@ -312,6 +376,39 @@ if ($path === '/admin') {
     $free = @disk_free_space(DATA_DIR);
     render('admin_home', ['clients' => $clients, 'galleries' => galleries_with_stats('g.client_id IS NULL'),
         'free' => $free === false ? null : (int) $free]);
+    exit;
+}
+
+if ($path === '/admin/settings') {
+    $msg = null;
+    $error = null;
+    if ($isPost && isset($_POST['email'])) {
+        $email = trim((string) $_POST['email']);
+        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $error = 'Das ist keine gültige E-Mail-Adresse.';
+        } else {
+            Db::setSetting('admin_email', $email);
+            Db::setSetting('notify_comments', empty($_POST['notify_comments']) ? '0' : '1');
+            $msg = 'Gespeichert.';
+            if ($email !== '' && !empty($_POST['testmail'])) {
+                $ok = send_mail($email, 'Test aus dem Foto-Portal', "Diese E-Mail bestätigt, dass das Foto-Portal dir schreiben kann.\n\n" . base_url() . "/admin\n");
+                $msg = $ok ? 'Gespeichert. Die Test-E-Mail ist unterwegs.' : 'Gespeichert, aber der Server konnte die Test-E-Mail nicht verschicken.';
+            }
+        }
+    } elseif ($isPost && isset($_POST['new'])) {
+        if (!password_verify((string) ($_POST['current'] ?? ''), (string) Db::setting('admin_hash'))) {
+            $error = 'Das aktuelle Passwort stimmt nicht.';
+        } elseif (strlen((string) $_POST['new']) < 12) {
+            $error = 'Das neue Passwort braucht mindestens 12 Zeichen.';
+        } elseif ($_POST['new'] !== ($_POST['new2'] ?? '')) {
+            $error = 'Die beiden Eingaben stimmen nicht überein.';
+        } else {
+            Db::setSetting('admin_hash', password_hash((string) $_POST['new'], PASSWORD_DEFAULT));
+            $msg = 'Das Passwort ist geändert.';
+        }
+    }
+    render('admin_settings', ['msg' => $msg, 'error' => $error, 'email' => (string) Db::setting('admin_email'),
+        'notify' => Db::setting('notify_comments') === '1']);
     exit;
 }
 
@@ -537,7 +634,27 @@ switch ($path) {
             delete_file_row($old);
         }
         @unlink(Preview::path($file, 'w'));
+        @unlink(Preview::path($file, 'tw'));
         merge_pairs((int) $file['gallery_id']);
+        json_out(['file' => file_json(Db::one('SELECT * FROM files WHERE id = ?', [$file['id']]))]);
+
+    case '/admin/api/poster':
+        // Standbild eines Videos, im Browser beim Hochladen erzeugt.
+        if (!$file || $file['kind'] !== 'video' || $file['status'] !== 'ready') {
+            fail(400, 'Kein Video.');
+        }
+        $tmp = DATA_DIR . '/tmp/poster_' . $file['id'] . '.jpg';
+        $in = fopen('php://input', 'rb');
+        $out = fopen($tmp, 'wb');
+        $bytes = stream_copy_to_stream($in, $out, 8 << 20);
+        fclose($out);
+        $info = @getimagesize($tmp);
+        $res = ($bytes && $info && $info[2] === IMAGETYPE_JPEG) ? Preview::fromImage($file, $tmp) : null;
+        @unlink($tmp);
+        if (!$res) {
+            fail(400, 'Standbild konnte nicht verarbeitet werden.');
+        }
+        Db::run('UPDATE files SET w = ?, h = ? WHERE id = ?', [$res[0], $res[1], $file['id']]);
         json_out(['file' => file_json(Db::one('SELECT * FROM files WHERE id = ?', [$file['id']]))]);
 
     case '/admin/api/file/delete':

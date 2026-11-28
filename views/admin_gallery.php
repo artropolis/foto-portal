@@ -114,7 +114,7 @@ foreach ($files as $f) { $byToken[$f['token']] = $f; }
         <?php endforeach ?>
         <p class="muted">Beim Wechsel des Kunden werden die bisherigen Favoriten und Sperren dieser Galerie gelöscht.</p>
       </fieldset>
-      <label class="check"><input type="checkbox" name="watermark" value="1"<?= $g['watermark'] ? ' checked' : '' ?>> Wasserzeichen auf der Großansicht</label>
+      <label class="check"><input type="checkbox" name="watermark" value="1"<?= $g['watermark'] ? ' checked' : '' ?>> Wasserzeichen auf allen Vorschaubildern</label>
       <label class="check"><input type="checkbox" name="allow_download" value="1"<?= $g['allow_download'] ? ' checked' : '' ?>> Download der Originale erlauben</label>
       <button class="btn primary">Speichern</button>
     </form>
@@ -133,6 +133,6 @@ window.FP = {
   files: <?= json_encode(array_map('file_json', $files), JSON_HEX_TAG | JSON_HEX_AMP) ?>
 };
 </script>
-<script src="/assets/upload.js?v=2"></script>
+<script src="/assets/upload.js?v=3"></script>
 </body>
 </html>

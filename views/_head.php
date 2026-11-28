@@ -9,5 +9,5 @@
 <title><?= e($pageTitle ?? SITE_NAME) ?></title>
 <link rel="icon" type="image/png" href="/assets/icon-32.png">
 <link rel="apple-touch-icon" href="/assets/icon-180.png">
-<link rel="stylesheet" href="/assets/app.css?v=8">
+<link rel="stylesheet" href="/assets/app.css?v=9">
 </head>

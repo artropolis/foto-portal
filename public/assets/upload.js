@@ -129,9 +129,48 @@
       progress(item, 'Vorschau …');
       return retry(function () { return api('/admin/api/process?id=' + id, null); }, file.name);
     }).then(function (r) {
+      if (r.file.kind === 'video' && !r.file.preview) {
+        progress(item, 'Standbild …');
+        return poster(file).then(function (blob) {
+          return api('/admin/api/poster?id=' + id, blob, true);
+        }).catch(function () { return r; });
+      }
+      return r;
+    }).then(function (r) {
       addTile(r.file);
       item.li.className = 'done';
       progress(item, r.file.preview ? 'fertig' : 'fertig, ohne Vorschau');
+    });
+  }
+
+  // Standbild eines Videos direkt im Browser erzeugen; der Server braucht dafür kein Videoprogramm.
+  function poster(file) {
+    return new Promise(function (resolve, reject) {
+      var v = document.createElement('video'), url = URL.createObjectURL(file);
+      var timer = setTimeout(function () { done(new Error('timeout')); }, 15000);
+      function done(err, blob) {
+        clearTimeout(timer);
+        URL.revokeObjectURL(url);
+        v.removeAttribute('src');
+        if (err) reject(err); else resolve(blob);
+      }
+      v.muted = true;
+      v.playsInline = true;
+      v.preload = 'auto';
+      v.onerror = function () { done(new Error('nicht lesbar')); };
+      v.onloadeddata = function () { v.currentTime = Math.min(1, (v.duration || 2) / 2); };
+      v.onseeked = function () {
+        try {
+          var scale = Math.min(1, 2400 / Math.max(v.videoWidth, v.videoHeight));
+          var c = document.createElement('canvas');
+          c.width = Math.round(v.videoWidth * scale);
+          c.height = Math.round(v.videoHeight * scale);
+          if (!c.width || !c.height) throw new Error('leer');
+          c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+          c.toBlob(function (b) { if (b) done(null, b); else done(new Error('leer')); }, 'image/jpeg', 0.85);
+        } catch (e) { done(e); }
+      };
+      v.src = url;
     });
   }
 

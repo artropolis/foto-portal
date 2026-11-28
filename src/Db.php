@@ -124,6 +124,9 @@ final class Db
                 PRAGMA user_version = 5;
             ');
         }
+        if ($version < 6) {
+            $pdo->exec('ALTER TABLE comments ADD COLUMN notified INTEGER NOT NULL DEFAULT 0; PRAGMA user_version = 6;');
+        }
     }
 
     /** Schreibt eine in sich stimmige Kopie der Datenbank, auch während jemand gerade abstimmt. */

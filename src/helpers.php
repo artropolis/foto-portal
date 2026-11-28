@@ -159,6 +159,7 @@ function delete_file_row(array $f): void
     @unlink(Preview::path($f, 't'));
     @unlink(Preview::path($f, 'l'));
     @unlink(Preview::path($f, 'w'));
+    @unlink(Preview::path($f, 'tw'));
     Db::run('DELETE FROM files WHERE id = ?', [$f['id']]);
 }
 
@@ -267,4 +268,59 @@ function comments_of(int $galleryId, ?int $fileId = null): array
         $out[$r['token']][] = [(int) $r['id'], (int) $r['person_id'], $r['body'], (int) $r['created_at']];
     }
     return $out;
+}
+
+function send_mail(string $to, string $subject, string $body): bool
+{
+    $log = getenv('FP_MAIL_LOG');
+    if ($log) { // nur für Tests
+        return (bool) file_put_contents($log, "An: $to\nBetreff: $subject\n\n$body\n-----\n", FILE_APPEND);
+    }
+    $host = preg_replace('/[^a-z0-9.-]/i', '', $_SERVER['HTTP_HOST'] ?? 'localhost');
+    $from = 'noreply@' . $host;
+    $headers = 'From: ' . mb_encode_mimeheader(SITE_NAME . ' Foto-Portal', 'UTF-8') . " <$from>\r\n"
+        . "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit";
+    return @mail($to, mb_encode_mimeheader($subject, 'UTF-8'), $body, $headers, '-f' . $from);
+}
+
+/**
+ * Sammelt neue Kommentare und schickt höchstens alle zehn Minuten eine E-Mail,
+ * damit ein lebhafter Abend nicht fünfzig Einzelmails erzeugt.
+ */
+function flush_notifications(bool $force = false): void
+{
+    $to = Db::setting('admin_email');
+    if (!$to || Db::setting('notify_comments') !== '1') {
+        return;
+    }
+    if (!$force && (int) Db::setting('notify_last') > time() - 600) {
+        return;
+    }
+    $rows = Db::all('SELECT c.id, c.body, f.name AS file, p.name AS person, g.id AS gid, g.title, cl.name AS client
+        FROM comments c JOIN files f ON f.id = c.file_id JOIN galleries g ON g.id = f.gallery_id
+        JOIN people p ON p.id = c.person_id LEFT JOIN clients cl ON cl.id = g.client_id
+        WHERE c.notified = 0 ORDER BY g.id, c.id LIMIT 200');
+    if (!$rows) {
+        return;
+    }
+    $text = '';
+    $gid = null;
+    foreach ($rows as $r) {
+        if ($gid !== $r['gid']) {
+            $gid = $r['gid'];
+            $text .= "\n" . ($r['client'] ? $r['client'] . ' · ' : '') . $r['title'] . "\n" . base_url() . '/admin/gallery/' . $gid . "\n\n";
+        }
+        $text .= '  ' . $r['person'] . ' zu ' . $r['file'] . ":\n  " . str_replace("\n", "\n  ", $r['body']) . "\n\n";
+    }
+    $n = count($rows);
+    if (send_mail($to, $n === 1 ? 'Neuer Kommentar im Foto-Portal' : $n . ' neue Kommentare im Foto-Portal', ltrim($text))) {
+        Db::run('UPDATE comments SET notified = 1 WHERE id IN (' . implode(',', array_map('intval', array_column($rows, 'id'))) . ')');
+        Db::setSetting('notify_last', (string) time());
+    }
+}
+
+function video_mime(string $name): string
+{
+    return ['mp4' => 'video/mp4', 'm4v' => 'video/mp4', 'mov' => 'video/quicktime', 'webm' => 'video/webm']
+        [strtolower(pathinfo($name, PATHINFO_EXTENSION))] ?? 'application/octet-stream';
 }

@@ -3,7 +3,7 @@ $pageTitle = $g['title'];
 require __DIR__ . '/_head.php';
 $mayDownload = is_admin() || $g['allow_download'];
 [$raws, $primaries] = pairs($files);
-$marked = $g['watermark'] && !is_admin();
+$marked = $g['watermark'] && (!is_admin() || isset($_GET['wz']));
 $items = [];
 foreach ($files as $f) {
     if (isset($primaries[$f['id']])) {
@@ -24,6 +24,7 @@ foreach ($files as $f) {
 <header class="bar">
   <?php if ($client): ?><?= logo(false, $client) ?><a class="brand grow" href="/c/<?= e($client['slug']) ?>">← <?= e($client['name']) ?></a>
   <?php else: ?><?= logo(false, $client) ?><?php endif ?>
+  <?php if ($g['watermark'] && is_admin()): ?><a class="btn ghost wz" href="/g/<?= e($g['slug']) ?><?= isset($_GET['wz']) ? '' : '?wz=1' ?>"><?= isset($_GET['wz']) ? 'Ohne Wasserzeichen ansehen' : 'Mit Wasserzeichen ansehen' ?></a><?php endif ?>
   <span class="muted"><span id="who"></span><?= count($items) ?> <?= count($items) === 1 ? 'Bild' : 'Bilder' ?></span>
 </header>
 <main class="wrap wide">
@@ -84,7 +85,7 @@ foreach ($files as $f) {
     </span>
   </div>
   <button class="lb-nav prev" id="lb-prev" aria-label="Vorheriges Bild">‹</button>
-  <div class="lb-stage"><img id="lb-img" alt=""><p id="lb-votes" class="lb-votes"></p><p id="lb-note" class="muted"></p></div>
+  <div class="lb-stage"><img id="lb-img" alt=""><video id="lb-video" controls playsinline preload="metadata" controlslist="nodownload" hidden></video><p id="lb-votes" class="lb-votes"></p><p id="lb-note" class="muted"></p></div>
   <button class="lb-nav next" id="lb-next" aria-label="Nächstes Bild">›</button>
   <div class="lb-panel" id="lb-panel" hidden>
     <div class="row"><strong>Kommentare</strong><button class="btn ghost" id="lb-panel-close" aria-label="Kommentare schließen">✕</button></div>
@@ -106,9 +107,10 @@ window.FP = {
   people: <?= json_encode($people, JSON_HEX_TAG | JSON_HEX_AMP) ?>,
   votes: <?= json_encode((object) votes_of((int) $g['id']), JSON_HEX_TAG | JSON_HEX_AMP) ?>,
   comments: <?= json_encode((object) comments_of((int) $g['id']), JSON_HEX_TAG | JSON_HEX_AMP) ?>,
-  large: <?= json_encode($marked ? 'w' : 'l') ?>
+  large: <?= json_encode($marked ? 'w' : 'l') ?>,
+  thumb: <?= json_encode($marked ? 'tw' : 't') ?>
 };
 </script>
-<script src="/assets/gallery.js?v=6"></script>
+<script src="/assets/gallery.js?v=7"></script>
 </body>
 </html>

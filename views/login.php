@@ -17,6 +17,7 @@
     <?php endif ?>
     <button class="btn primary" type="submit"><?= $setup ? 'Speichern' : 'Anmelden' ?></button>
   </form>
+  <?php if (!$setup): ?><p><a class="muted" href="/admin/reset">Passwort vergessen?</a></p><?php endif ?>
 </main>
 <?php require __DIR__ . '/_foot.php'; ?>
 </body>

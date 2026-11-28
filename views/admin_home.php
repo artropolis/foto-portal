@@ -2,6 +2,7 @@
 <body>
 <header class="bar">
   <?= logo(false) ?>
+  <a class="btn ghost" href="/admin/settings" style="margin-left:auto;margin-right:8px">Einstellungen</a>
   <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="<?= e(csrf()) ?>"><button class="btn ghost">Abmelden</button></form>
 </header>
 <main class="wrap">
