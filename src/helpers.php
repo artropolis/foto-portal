@@ -170,3 +170,8 @@ function file_json(array $f): array
         'preview' => $f['w'] ? true : false,
     ];
 }
+
+function file_crc(string $path): int
+{
+    return (int) hexdec(hash_file('crc32b', $path));
+}

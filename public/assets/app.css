@@ -57,6 +57,17 @@ label.check{display:flex;gap:10px;align-items:center;color:var(--text)}
 .settings summary{cursor:pointer;font-weight:600}
 .danger{margin-top:28px;padding-top:8px;border-top:1px solid var(--line)}
 /* Kundenansicht */
+.client .wrap{padding-bottom:120px}
+.grid .pick{position:absolute;top:8px;left:8px;width:28px;height:28px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.35);cursor:pointer;padding:0;z-index:2;opacity:0;transition:opacity .15s;color:transparent;font-size:15px;line-height:1}
+.grid a:hover .pick,.grid .pick:focus-visible,.grid.picking .pick{opacity:1}
+@media (hover:none){.grid .pick{opacity:.9}}
+.grid a.sel .pick{background:#fff;color:#111;opacity:1}
+.grid a.sel img{opacity:.6}
+.grid a.sel{outline:3px solid #fff;outline-offset:-3px}
+.dlbar{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 20px;padding-bottom:max(12px,env(safe-area-inset-bottom));background:rgba(22,22,22,.96);border-top:1px solid var(--line);backdrop-filter:blur(8px)}
+.dl-actions{display:flex;gap:8px;flex:none}
+#lb-pick.on{background:#fff;color:#111}
+@media (max-width:700px){.dlbar{flex-direction:column;align-items:stretch;gap:8px}.dl-actions{flex-wrap:wrap}.dl-actions .btn{flex:1}#dl-info{font-size:.8rem}}
 .grid{display:flex;flex-wrap:wrap;gap:6px}
 .grid::after{content:"";flex-grow:1e4}
 .grid a{position:relative;display:block;background:#181818;overflow:hidden;border-radius:3px;cursor:zoom-in;text-decoration:none}

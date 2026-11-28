@@ -22,12 +22,12 @@ if ($path === '/') {
     exit;
 }
 
-if (preg_match('#^/g/([a-z0-9-]+)(/unlock)?$#', $path, $m)) {
+if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip)?$#', $path, $m)) {
     $g = Db::one('SELECT * FROM galleries WHERE slug = ?', [$m[1]]);
     if (!$g) {
         fail(404, 'Diese Galerie gibt es nicht oder nicht mehr.');
     }
-    if (!empty($m[2]) && $isPost) {
+    if (($m[2] ?? '') === '/unlock' && $isPost) {
         check_csrf();
         usleep(400000);
         if ($g['password_hash'] && password_verify((string) ($_POST['password'] ?? ''), $g['password_hash'])) {
@@ -42,6 +42,45 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock)?$#', $path, $m)) {
         exit;
     }
     $files = Db::all('SELECT * FROM files WHERE gallery_id = ? AND status = "ready" ORDER BY name COLLATE NOCASE', [$g['id']]);
+    if (($m[2] ?? '') === '/zip') {
+        if (!$isPost) {
+            redirect('/g/' . $g['slug']);
+        }
+        if (!is_admin() && !$g['allow_download']) {
+            fail(403, 'Der Download ist für diese Galerie nicht freigegeben.');
+        }
+        $want = array_flip(array_filter(explode(',', (string) ($_POST['tokens'] ?? ''))));
+        session_write_close();
+        @set_time_limit(0);
+        ignore_user_abort(false);
+        $entries = [];
+        foreach ($files as $f) {
+            if ($want && !isset($want[$f['token']])) {
+                continue;
+            }
+            $p = DATA_DIR . '/originals/' . $f['disk'];
+            if (!is_file($p)) {
+                continue;
+            }
+            if ($f['crc'] === null) {
+                $f['crc'] = file_crc($p);
+                Db::run('UPDATE files SET crc = ? WHERE id = ?', [$f['crc'], $f['id']]);
+            }
+            $entries[] = ['name' => $f['name'], 'path' => $p, 'size' => filesize($p), 'crc' => (int) $f['crc'], 'time' => (int) $f['created_at']];
+        }
+        if (!$entries) {
+            fail(404, 'Keine Dateien für den Download gefunden.');
+        }
+        while (ob_get_level()) { ob_end_clean(); }
+        $zipName = slugify($g['title']) . ($want ? '-auswahl' : '') . '.zip';
+        header('Content-Type: application/zip');
+        header('Content-Disposition: attachment; filename="' . $zipName . '"');
+        header('Content-Length: ' . Zip::length($entries));
+        header('Cache-Control: private, no-store');
+        header('X-Accel-Buffering: no');
+        Zip::stream($entries);
+        exit;
+    }
     render('gallery', ['g' => $g, 'files' => $files]);
     exit;
 }
@@ -308,8 +347,9 @@ switch ($path) {
         }
         session_write_close();
         $res = Preview::build($file);
-        Db::run('UPDATE files SET status = "ready", w = ?, h = ?, note = ? WHERE id = ?',
-            [$res['w'] ?? null, $res['h'] ?? null, $res['note'] ?? null, $file['id']]);
+        Db::run('UPDATE files SET status = "ready", w = ?, h = ?, note = ?, crc = ? WHERE id = ?',
+            [$res['w'] ?? null, $res['h'] ?? null, $res['note'] ?? null,
+             file_crc(DATA_DIR . '/originals/' . $file['disk']), $file['id']]);
         // Gleichnamige ältere Datei wird ersetzt.
         foreach (Db::all('SELECT * FROM files WHERE gallery_id = ? AND name = ? AND id != ? AND status != "uploading"',
             [$file['gallery_id'], $file['name'], $file['id']]) as $old) {

@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+date_default_timezone_set('Europe/Vienna');
+
 // Grundeinstellungen. Eine optionale config.php im Projektordner kann Werte überschreiben.
 $config = [
     'data_dir'   => dirname(__DIR__) . '/data',
@@ -28,6 +30,7 @@ if (!is_file(DATA_DIR . '/.htaccess')) {
 require __DIR__ . '/Db.php';
 require __DIR__ . '/Raw.php';
 require __DIR__ . '/Preview.php';
+require __DIR__ . '/Zip.php';
 require __DIR__ . '/helpers.php';
 
 $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')

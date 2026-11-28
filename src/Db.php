@@ -53,6 +53,10 @@ final class Db
                 PRAGMA user_version = 1;
             ');
         }
+        if ($version < 2) {
+            // Prüfsumme je Datei, damit der ZIP-Download ohne Vorablesen starten kann.
+            $pdo->exec('ALTER TABLE files ADD COLUMN crc INTEGER; PRAGMA user_version = 2;');
+        }
     }
 
     public static function all(string $sql, array $p = []): array

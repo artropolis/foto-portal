@@ -27,9 +27,63 @@
       ph.textContent = it.n + ' · ' + it.s;
       a.appendChild(ph);
     }
+    if (FP.download) {
+      var pk = document.createElement('button');
+      pk.type = 'button';
+      pk.className = 'pick';
+      pk.textContent = '✓';
+      pk.setAttribute('aria-label', it.n + ' auswählen');
+      pk.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); toggle(i); });
+      a.appendChild(pk);
+    }
     a.addEventListener('click', function (e) { e.preventDefault(); open(i); });
     grid.appendChild(a);
   });
+
+  // Auswahl für den Sammeldownload. Lebt nur in dieser Ansicht und wird nirgends gespeichert.
+  var picked = {};
+  function fmt(bytes) {
+    var u = ['B', 'KB', 'MB', 'GB'], i = 0;
+    while (bytes >= 1024 && i < 3) { bytes /= 1024; i++; }
+    return (i > 1 ? bytes.toFixed(1) : Math.round(bytes)).toString().replace('.', ',') + ' ' + u[i];
+  }
+  function refresh() {
+    if (!FP.download || !$('dl-all')) return;
+    var n = 0, bytes = 0, all = 0;
+    items.forEach(function (it, i) {
+      all += it.b;
+      if (picked[i]) { n++; bytes += it.b; }
+      grid.children[i].classList.toggle('sel', !!picked[i]);
+    });
+    grid.classList.toggle('picking', n > 0);
+    $('dl-all').textContent = 'Alle laden (' + items.length + ' · ' + fmt(all) + ')';
+    $('dl-all').className = n ? 'btn' : 'btn primary';
+    $('dl-sel').hidden = $('dl-clear').hidden = !n;
+    $('dl-sel').className = 'btn primary';
+    $('dl-sel').textContent = 'Auswahl laden (' + n + ' · ' + fmt(bytes) + ')';
+    $('dl-info').textContent = n ? n + ' von ' + items.length + ' ausgewählt'
+      : 'Bilder antippen zum Ansehen, Haken setzen für eine Auswahl';
+    if (current >= 0) {
+      $('lb-pick').classList.toggle('on', !!picked[current]);
+      $('lb-pick').textContent = picked[current] ? '✓ Ausgewählt' : 'Auswählen';
+    }
+  }
+  function toggle(i) {
+    if (picked[i]) delete picked[i]; else picked[i] = true;
+    refresh();
+  }
+  function zip(tokens) {
+    $('ziptokens').value = tokens.join(',');
+    $('zipform').submit();
+  }
+  if (FP.download && $('dl-all')) {
+    $('dl-all').addEventListener('click', function () { zip([]); });
+    $('dl-sel').addEventListener('click', function () {
+      zip(Object.keys(picked).map(function (i) { return items[i].t; }));
+    });
+    $('dl-clear').addEventListener('click', function () { picked = {}; refresh(); });
+    $('lb-pick').addEventListener('click', function () { toggle(current); });
+  }
 
   var canShare = !!(navigator.canShare && window.File &&
     navigator.canShare({ files: [new File([''], 'a.jpg', { type: 'image/jpeg' })] }) &&
@@ -51,6 +105,8 @@
     save.hidden = !(FP.download && canShare && it.w);
     save.textContent = 'Auf dem Handy sichern';
     save.disabled = false;
+    $('lb-pick').hidden = !FP.download;
+    refresh();
     lb.hidden = false;
     document.body.style.overflow = 'hidden';
     history.replaceState(null, '', '#' + (i + 1));
@@ -59,6 +115,7 @@
   }
 
   function close() {
+    current = -1;
     lb.hidden = true;
     img.removeAttribute('src');
     document.body.style.overflow = '';
@@ -119,6 +176,7 @@
     document.addEventListener('contextmenu', function (e) { if (e.target.tagName === 'IMG') e.preventDefault(); });
   }
 
+  refresh();
   var start = parseInt(location.hash.slice(1), 10);
   if (start) open(start - 1);
 })();

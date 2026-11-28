@@ -6,7 +6,7 @@ $items = [];
 foreach ($files as $f) {
     $items[] = [
         't' => $f['token'], 'n' => $f['name'], 'w' => (int) $f['w'], 'h' => (int) $f['h'],
-        'k' => $f['kind'], 's' => human_size((int) $f['size']), 'note' => $f['note'],
+        'k' => $f['kind'], 's' => human_size((int) $f['size']), 'b' => (int) $f['size'], 'note' => $f['note'],
     ];
 }
 ?>
@@ -20,11 +20,23 @@ foreach ($files as $f) {
   <?php if (!$files): ?><p class="muted">In dieser Galerie liegen noch keine Bilder.</p><?php endif ?>
   <div id="grid" class="grid"></div>
 </main>
+<?php if ($mayDownload && $files): ?>
+<form id="zipform" method="post" action="/g/<?= e($g['slug']) ?>/zip" hidden><input type="hidden" name="tokens" id="ziptokens"></form>
+<div class="dlbar">
+  <span id="dl-info" class="muted">Bilder antippen zum Ansehen, Haken setzen für eine Auswahl</span>
+  <span class="dl-actions">
+    <button class="btn ghost" id="dl-clear" hidden>Auswahl aufheben</button>
+    <button class="btn" id="dl-sel" hidden></button>
+    <button class="btn primary" id="dl-all"></button>
+  </span>
+</div>
+<?php endif ?>
 
 <div id="lb" class="lb" hidden>
   <div class="lb-top">
     <span id="lb-name"></span>
     <span class="lb-actions">
+      <button class="btn" id="lb-pick" hidden>Auswählen</button>
       <button class="btn" id="lb-save" hidden>Auf dem Handy sichern</button>
       <a class="btn" id="lb-dl" hidden>Download</a>
       <button class="btn ghost" id="lb-close" aria-label="Schließen">✕</button>
@@ -37,6 +49,6 @@ foreach ($files as $f) {
 <script>
 window.FP = { items: <?= json_encode($items, JSON_HEX_TAG | JSON_HEX_AMP) ?>, download: <?= $mayDownload ? 'true' : 'false' ?> };
 </script>
-<script src="/assets/gallery.js?v=1"></script>
+<script src="/assets/gallery.js?v=2"></script>
 </body>
 </html>
