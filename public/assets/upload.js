@@ -1,0 +1,207 @@
+(function () {
+  'use strict';
+  var CHUNK = 4 * 1024 * 1024;
+  var FP = window.FP;
+  var $ = function (id) { return document.getElementById(id); };
+  var list = $('files'), drop = $('drop'), pick = $('pick');
+  var queue = [], running = false, totalBytes = 0, doneBytes = 0, failed = 0;
+
+  function tile(f) {
+    var li = document.createElement('li');
+    li.dataset.name = f.name;
+    var ph = document.createElement('div');
+    ph.className = 'ph';
+    if (f.preview) {
+      var img = new Image();
+      img.loading = 'lazy';
+      img.alt = '';
+      img.src = '/f/' + f.token + '/t';
+      ph.appendChild(img);
+    } else {
+      ph.textContent = (f.name.split('.').pop() || '').toUpperCase();
+    }
+    var cap = document.createElement('div');
+    cap.className = 'cap';
+    var b = document.createElement('b');
+    b.textContent = f.name;
+    cap.appendChild(b);
+    cap.appendChild(document.createTextNode(f.size));
+    if (f.note) {
+      var n = document.createElement('div');
+      n.className = 'warnnote';
+      n.textContent = f.note;
+      cap.appendChild(n);
+    }
+    var del = document.createElement('button');
+    del.type = 'button';
+    del.textContent = '✕';
+    del.title = 'Datei löschen';
+    del.setAttribute('aria-label', f.name + ' löschen');
+    del.onclick = function () {
+      if (!confirm('„' + f.name + '“ endgültig löschen?')) return;
+      api('/admin/api/file/delete?id=' + f.id, null).then(function () {
+        li.remove();
+        count();
+      }).catch(function (e) { alert(e.message); });
+    };
+    li.appendChild(ph); li.appendChild(cap); li.appendChild(del);
+    return li;
+  }
+
+  function count() { $('count').textContent = list.children.length; }
+
+  function addTile(f) {
+    Array.prototype.forEach.call(list.children, function (li) {
+      if (li.dataset.name === f.name) li.remove();
+    });
+    var li = tile(f), placed = false;
+    for (var i = 0; i < list.children.length; i++) {
+      if (list.children[i].dataset.name.toLowerCase() > f.name.toLowerCase()) {
+        list.insertBefore(li, list.children[i]);
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) list.appendChild(li);
+    count();
+  }
+
+  function api(url, body, raw) {
+    var headers = { 'X-CSRF': FP.csrf, 'Accept': 'application/json' };
+    if (!raw && body !== null) headers['Content-Type'] = 'application/json';
+    if (raw) headers['Content-Type'] = 'application/octet-stream';
+    return fetch(url, {
+      method: 'POST', headers: headers, credentials: 'same-origin',
+      body: body === null ? '' : (raw ? body : JSON.stringify(body))
+    }).then(function (r) {
+      return r.json().catch(function () { return { error: 'Unerwartete Antwort des Servers (' + r.status + ')' }; })
+        .then(function (j) {
+          if (!r.ok || j.error) {
+            var err = new Error(j.error || 'Fehler ' + r.status);
+            err.status = r.status;
+            throw err;
+          }
+          return j;
+        });
+    });
+  }
+
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  // Wiederholt bei Verbindungsproblemen mit wachsender Pause. Fachliche Fehler (4xx) brechen sofort ab.
+  function retry(fn, label) {
+    var attempt = 0;
+    function run() {
+      return fn().catch(function (e) {
+        var fatal = e.status && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+        if (fatal || ++attempt > 12) throw e;
+        $('qstat').textContent = 'Verbindung unterbrochen, neuer Versuch … (' + label + ')';
+        return sleep(Math.min(30000, 1000 * Math.pow(2, attempt - 1))).then(run);
+      });
+    }
+    return run();
+  }
+
+  function uploadOne(item) {
+    var file = item.file, id, pos;
+    return retry(function () {
+      return api('/admin/api/upload/start', { gallery: FP.gallery, name: file.name, size: file.size });
+    }, file.name).then(function (r) {
+      id = r.id;
+      pos = r.received;
+      doneBytes += pos;
+      function next() {
+        if (pos >= file.size) return;
+        var end = Math.min(pos + CHUNK, file.size);
+        return retry(function () {
+          return api('/admin/api/upload/chunk?id=' + id + '&offset=' + pos, file.slice(pos, end), true);
+        }, file.name).then(function (r) {
+          doneBytes += r.received - pos;
+          pos = r.received;
+          progress(item, Math.round(pos / file.size * 100) + ' %');
+          return next();
+        });
+      }
+      return next();
+    }).then(function () {
+      return retry(function () { return api('/admin/api/upload/finish?id=' + id, null); }, file.name);
+    }).then(function () {
+      progress(item, 'Vorschau …');
+      return retry(function () { return api('/admin/api/process?id=' + id, null); }, file.name);
+    }).then(function (r) {
+      addTile(r.file);
+      item.li.className = 'done';
+      progress(item, r.file.preview ? 'fertig' : 'fertig, ohne Vorschau');
+    });
+  }
+
+  function progress(item, text) {
+    if (text) item.li.lastChild.textContent = text;
+    $('qbar').style.width = (totalBytes ? Math.min(100, doneBytes / totalBytes * 100) : 0) + '%';
+    var left = queue.filter(function (q) { return !q.finished; }).length;
+    $('qstat').textContent = left ? 'noch ' + left + ' Datei' + (left === 1 ? '' : 'en') : '';
+  }
+
+  function pump() {
+    if (running) return;
+    var item = queue.filter(function (q) { return !q.started; })[0];
+    if (!item) {
+      $('qtitle').textContent = failed ? 'Fertig, ' + failed + ' Datei(en) fehlgeschlagen' : 'Alle Dateien hochgeladen';
+      $('qstat').textContent = failed ? 'Dieselben Dateien erneut auswählen, um fortzusetzen.' : '';
+      return;
+    }
+    running = true;
+    item.started = true;
+    $('qtitle').textContent = 'Upload läuft';
+    uploadOne(item).catch(function (e) {
+      failed++;
+      item.li.className = 'err';
+      item.li.lastChild.textContent = e.message;
+    }).then(function () {
+      item.finished = true;
+      running = false;
+      progress(item);
+      pump();
+    });
+  }
+
+  function add(files) {
+    if (!files.length) return;
+    $('queue').hidden = false;
+    if (!queue.some(function (q) { return !q.finished; })) { totalBytes = 0; doneBytes = 0; failed = 0; }
+    Array.prototype.slice.call(files).sort(function (a, b) { return a.name.localeCompare(b.name); }).forEach(function (f) {
+      if (!f.size) return;
+      var li = document.createElement('li');
+      var a = document.createElement('span'); a.textContent = f.name;
+      var b = document.createElement('span'); b.textContent = 'wartet';
+      li.appendChild(a); li.appendChild(b);
+      $('qlist').appendChild(li);
+      totalBytes += f.size;
+      queue.push({ file: f, li: li });
+    });
+    pump();
+  }
+
+  pick.addEventListener('change', function () { add(pick.files); pick.value = ''; });
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); });
+  });
+  ['dragleave', 'drop'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); });
+  });
+  drop.addEventListener('drop', function (e) { add(e.dataTransfer.files); });
+  window.addEventListener('beforeunload', function (e) {
+    if (queue.some(function (q) { return !q.finished; })) { e.preventDefault(); e.returnValue = ''; }
+  });
+  $('copy').addEventListener('click', function () {
+    var input = $('link');
+    input.select();
+    (navigator.clipboard ? navigator.clipboard.writeText(input.value) : Promise.reject()).catch(function () {
+      document.execCommand('copy');
+    });
+    $('copy').textContent = 'Kopiert';
+    setTimeout(function () { $('copy').textContent = 'Link kopieren'; }, 1500);
+  });
+
+  FP.files.forEach(function (f) { list.appendChild(tile(f)); });
+})();

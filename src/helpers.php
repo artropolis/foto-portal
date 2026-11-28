@@ -1,0 +1,172 @@
+<?php
+declare(strict_types=1);
+
+function e(?string $s): string
+{
+    return htmlspecialchars((string) $s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function is_admin(): bool
+{
+    return !empty($_SESSION['admin']);
+}
+
+function csrf(): string
+{
+    return $_SESSION['csrf'] ??= bin2hex(random_bytes(16));
+}
+
+function check_csrf(): void
+{
+    $t = $_POST['csrf'] ?? $_SERVER['HTTP_X_CSRF'] ?? '';
+    if (!is_string($t) || !hash_equals(csrf(), $t)) {
+        fail(403, 'Sitzung abgelaufen. Bitte Seite neu laden.');
+    }
+}
+
+function fail(int $code, string $msg): never
+{
+    http_response_code($code);
+    if (str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') || isset($_SERVER['HTTP_X_CSRF'])) {
+        header('Content-Type: application/json');
+        echo json_encode(['error' => $msg]);
+    } else {
+        render('message', ['title' => 'Hinweis', 'message' => $msg]);
+    }
+    exit;
+}
+
+function json_out(array $data): never
+{
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    echo json_encode($data);
+    exit;
+}
+
+function redirect(string $to): never
+{
+    header('Location: ' . $to, true, 303);
+    exit;
+}
+
+function render(string $view, array $vars = []): void
+{
+    extract($vars);
+    header('Content-Type: text/html; charset=utf-8');
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: same-origin');
+    header('X-Robots-Tag: noindex, nofollow');
+    require dirname(__DIR__) . '/views/' . $view . '.php';
+}
+
+function slugify(string $title): string
+{
+    $s = strtr(mb_strtolower($title), ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'ß' => 'ss']);
+    $s = trim(preg_replace('/[^a-z0-9]+/', '-', $s) ?? '', '-');
+    return substr($s, 0, 40) ?: 'galerie';
+}
+
+function random_code(int $len): string
+{
+    $abc = 'abcdefghjkmnpqrstuvwxyz23456789';
+    $out = '';
+    for ($i = 0; $i < $len; $i++) {
+        $out .= $abc[random_int(0, strlen($abc) - 1)];
+    }
+    return $out;
+}
+
+function safe_name(string $name): string
+{
+    $name = basename(str_replace('\\', '/', $name));
+    $name = preg_replace('/[\x00-\x1F\x7F"<>|:*?\/]+/u', '_', $name) ?? 'datei';
+    $name = ltrim($name, '.');
+    return mb_substr($name, 0, 180) ?: 'datei';
+}
+
+function human_size(int $b): string
+{
+    $u = ['B', 'KB', 'MB', 'GB', 'TB'];
+    $i = 0;
+    $v = (float) $b;
+    while ($v >= 1024 && $i < 4) { $v /= 1024; $i++; }
+    return str_replace('.', ',', (string) round($v, $i > 1 ? 1 : 0)) . ' ' . $u[$i];
+}
+
+function gallery_unlocked(array $g): bool
+{
+    return is_admin() || $g['password_hash'] === null || !empty($_SESSION['unlocked'][$g['id']]);
+}
+
+/** Datei ausliefern, mit Unterstützung für fortgesetzte Downloads. */
+function send_file(string $path, string $mime, ?string $downloadName, bool $cacheable): never
+{
+    if (!is_file($path)) {
+        http_response_code(404);
+        exit;
+    }
+    session_write_close();
+    while (ob_get_level()) { ob_end_clean(); }
+    @set_time_limit(0);
+    $size = filesize($path);
+    $start = 0;
+    $end = $size - 1;
+    header('Content-Type: ' . $mime);
+    header('X-Content-Type-Options: nosniff');
+    header('Accept-Ranges: bytes');
+    header('Cache-Control: ' . ($cacheable ? 'private, max-age=31536000, immutable' : 'private, no-cache'));
+    if ($downloadName !== null) {
+        header("Content-Disposition: attachment; filename=\"" . str_replace(['"', '\\'], '_', $downloadName)
+            . "\"; filename*=UTF-8''" . rawurlencode($downloadName));
+    }
+    if (isset($_SERVER['HTTP_RANGE']) && preg_match('/^bytes=(\d*)-(\d*)$/', $_SERVER['HTTP_RANGE'], $m)) {
+        if ($m[1] === '' && $m[2] !== '') {
+            $start = max(0, $size - (int) $m[2]);
+        } else {
+            $start = (int) $m[1];
+            if ($m[2] !== '') { $end = min($end, (int) $m[2]); }
+        }
+        if ($start > $end || $start >= $size) {
+            http_response_code(416);
+            header("Content-Range: bytes */$size");
+            exit;
+        }
+        http_response_code(206);
+        header("Content-Range: bytes $start-$end/$size");
+    }
+    header('Content-Length: ' . ($end - $start + 1));
+    if ($_SERVER['REQUEST_METHOD'] === 'HEAD') {
+        exit;
+    }
+    $fh = fopen($path, 'rb');
+    fseek($fh, $start);
+    $left = $end - $start + 1;
+    while ($left > 0 && !feof($fh) && !connection_aborted()) {
+        $chunk = fread($fh, (int) min(1 << 20, $left));
+        if ($chunk === false) { break; }
+        echo $chunk;
+        flush();
+        $left -= strlen($chunk);
+    }
+    fclose($fh);
+    exit;
+}
+
+function delete_file_row(array $f): void
+{
+    @unlink(DATA_DIR . '/originals/' . $f['disk']);
+    @unlink(Preview::path($f, 't'));
+    @unlink(Preview::path($f, 'l'));
+    Db::run('DELETE FROM files WHERE id = ?', [$f['id']]);
+}
+
+function file_json(array $f): array
+{
+    return [
+        'id' => (int) $f['id'], 'token' => $f['token'], 'name' => $f['name'],
+        'size' => human_size((int) $f['size']), 'kind' => $f['kind'], 'status' => $f['status'],
+        'w' => (int) $f['w'], 'h' => (int) $f['h'], 'note' => $f['note'],
+        'preview' => $f['w'] ? true : false,
+    ];
+}

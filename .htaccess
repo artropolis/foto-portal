@@ -1,0 +1,6 @@
+# Falls die Domain auf den Projektordner statt auf public/ zeigt: alles nach public/ leiten.
+RewriteEngine On
+RewriteRule ^(data|src|views|\.git|\.github)(/|$) - [F,L]
+RewriteRule ^config\.php$ - [F,L]
+RewriteCond %{REQUEST_URI} !^/public/
+RewriteRule ^(.*)$ public/$1 [L]
