@@ -4,16 +4,21 @@
   var $ = function (id) { return document.getElementById(id); };
   var grid = $('grid'), lb = $('lb'), img = $('lb-img');
   var current = -1, ROW = window.innerWidth < 700 ? 130 : 240;
-  var voting = people.length > 0, me = null, filter = 'all';
+  var voting = people.length > 0 || !!FP.open, me = null, filter = 'all';
 
   // ---------- Personen ----------
   var byId = {};
-  people.forEach(function (p) { byId[p.id] = p; });
-  people.forEach(function (p) {
-    var one = p.name.charAt(0).toUpperCase();
-    var clash = people.some(function (q) { return q.id !== p.id && q.name.charAt(0).toUpperCase() === one; });
-    p.short = clash ? p.name.slice(0, 2) : one;
-  });
+  function setPeople(list) {
+    people = list;
+    byId = {};
+    people.forEach(function (p) { byId[p.id] = p; });
+    people.forEach(function (p) {
+      var one = p.name.charAt(0).toUpperCase();
+      var clash = people.some(function (q) { return q.id !== p.id && q.name.charAt(0).toUpperCase() === one; });
+      p.short = clash ? p.name.slice(0, 2) : one;
+    });
+  }
+  setPeople(people);
   var KEY = 'fp-person-' + FP.client;
   function remember(id) { try { if (id) localStorage.setItem(KEY, id); else localStorage.removeItem(KEY); } catch (e) {} }
   try { var saved = parseInt(localStorage.getItem(KEY), 10); if (byId[saved]) me = saved; } catch (e) {}
@@ -39,10 +44,32 @@
       b.addEventListener('click', function () { me = p.id; remember(me); $('whois').hidden = true; showWho(); paintAll(); });
       list.appendChild(b);
     });
+    $('whois-open').hidden = !FP.open;
+    $('whois-skip').textContent = FP.open ? 'Nur ansehen' : 'Jemand anderes (nur ansehen)';
     $('whois').hidden = false;
+    if (FP.open && !people.length) $('whois-name').focus();
   }
   if (voting) {
     $('whois-skip').addEventListener('click', function () { $('whois').hidden = true; });
+    $('whois-open').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var name = $('whois-name').value.trim();
+      if (name.length < 2) { $('whois-name').focus(); return; }
+      fetch('/g/' + FP.slug + '/join', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF': FP.csrf, 'Accept': 'application/json' },
+        body: JSON.stringify({ name: name })
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j.person) throw new Error(j.error || '');
+        if (!byId[j.person.id]) setPeople(people.concat([j.person]));
+        me = j.person.id;
+        remember(me);
+        $('whois').hidden = true;
+        $('whois-name').value = '';
+        showWho();
+        paintAll();
+      }).catch(function (e) { alert(e.message || 'Der Name konnte nicht gespeichert werden.'); });
+    });
   }
 
   // ---------- Stimmen ----------
@@ -117,7 +144,12 @@
     if (document.hidden) return;
     fetch('/g/' + FP.slug + '/votes', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
       .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) { if (j) { votes = Array.isArray(j.votes) ? {} : j.votes; paintAll(); } })
+      .then(function (j) {
+        if (!j) return;
+        votes = Array.isArray(j.votes) ? {} : j.votes;
+        if (j.people && j.people.length !== people.length) setPeople(j.people);
+        paintAll();
+      })
       .catch(function () {});
   }
 

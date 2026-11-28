@@ -31,7 +31,7 @@ if (preg_match('#^/c/([a-z0-9-]+)$#', $path, $m)) {
     exit;
 }
 
-if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes)?$#', $path, $m)) {
+if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join)?$#', $path, $m)) {
     $g = Db::one('SELECT * FROM galleries WHERE slug = ?', [$m[1]]);
     if (!$g) {
         fail(404, 'Diese Galerie gibt es nicht oder nicht mehr.');
@@ -52,9 +52,31 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes)?$#', $path, $m)) {
     }
     $files = Db::all('SELECT * FROM files WHERE gallery_id = ? AND status = "ready" ORDER BY name COLLATE NOCASE', [$g['id']]);
     $people = people_of($g['client_id'] === null ? null : (int) $g['client_id']);
+    $client = $g['client_id'] ? Db::one('SELECT * FROM clients WHERE id = ?', [$g['client_id']]) : null;
     if (($m[2] ?? '') === '/votes') {
         session_write_close();
-        json_out(['votes' => votes_of((int) $g['id'])]);
+        json_out(['votes' => votes_of((int) $g['id']), 'people' => $people]);
+    }
+    if (($m[2] ?? '') === '/join') {
+        // Offene Namensabfrage: Name eintragen, vorhandene Namen werden wiederverwendet.
+        if (!$isPost || !$client || !$client['open_names']) {
+            fail(403, 'Nicht erlaubt.');
+        }
+        check_csrf();
+        $in = json_decode(file_get_contents('php://input') ?: '', true) ?: [];
+        $name = mb_substr(trim(preg_replace('/\s+/u', ' ', (string) ($in['name'] ?? '')) ?? ''), 0, 40);
+        if (mb_strlen($name) < 2) {
+            fail(400, 'Bitte einen Namen eingeben.');
+        }
+        $p = Db::one('SELECT id, name FROM people WHERE client_id = ? AND name = ? COLLATE NOCASE', [$client['id'], $name]);
+        if (!$p) {
+            if (count($people) >= 300) {
+                fail(400, 'Es sind bereits zu viele Namen eingetragen.');
+            }
+            Db::run('INSERT INTO people (client_id, name) VALUES (?, ?)', [$client['id'], $name]);
+            $p = ['id' => (int) Db::pdo()->lastInsertId(), 'name' => $name];
+        }
+        json_out(['person' => ['id' => (int) $p['id'], 'name' => $p['name']]]);
     }
     if (($m[2] ?? '') === '/vote') {
         if (!$isPost) {
@@ -116,8 +138,7 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes)?$#', $path, $m)) {
         Zip::stream($entries);
         exit;
     }
-    render('gallery', ['g' => $g, 'files' => $files, 'people' => $people,
-        'client' => $g['client_id'] ? Db::one('SELECT * FROM clients WHERE id = ?', [$g['client_id']]) : null]);
+    render('gallery', ['g' => $g, 'files' => $files, 'people' => $people, 'client' => $client]);
     exit;
 }
 
@@ -245,7 +266,7 @@ if ($path === '/admin/client/create' && $isPost) {
     redirect('/admin/client/' . Db::pdo()->lastInsertId());
 }
 
-if (preg_match('#^/admin/client/(\d+)(/people/add|/people/delete|/delete)?$#', $path, $m)) {
+if (preg_match('#^/admin/client/(\d+)(/people/add|/people/delete|/delete|/save)?$#', $path, $m)) {
     $c = Db::one('SELECT * FROM clients WHERE id = ?', [$m[1]]);
     if (!$c) {
         fail(404, 'Kunde nicht gefunden.');
@@ -258,6 +279,12 @@ if (preg_match('#^/admin/client/(\d+)(/people/add|/people/delete|/delete)?$#', $
                 Db::run('INSERT INTO people (client_id, name) VALUES (?, ?)', [$c['id'], $n]);
             }
         }
+        redirect('/admin/client/' . $c['id']);
+    }
+    if ($isPost && $action === '/save') {
+        $name = trim((string) ($_POST['name'] ?? '')) ?: $c['name'];
+        Db::run('UPDATE clients SET name = ?, open_names = ? WHERE id = ?',
+            [mb_substr($name, 0, 120), empty($_POST['open_names']) ? 0 : 1, $c['id']]);
         redirect('/admin/client/' . $c['id']);
     }
     if ($isPost && $action === '/people/delete') {

@@ -19,7 +19,7 @@ foreach ($files as $f) {
 <main class="wrap wide">
   <h1><?= e($g['title']) ?></h1>
   <?php if (!$files): ?><p class="muted">In dieser Galerie liegen noch keine Bilder.</p><?php endif ?>
-  <?php if ($people && $files): ?>
+  <?php $open = $client && $client['open_names']; if (($people || $open) && $files): ?>
   <div class="filters" id="filters">
     <button class="btn on" data-f="all">Alle</button>
     <button class="btn" data-f="mine">Meine Favoriten</button>
@@ -46,7 +46,11 @@ foreach ($files as $f) {
     <h1>Wer bist du?</h1>
     <p class="muted">Damit deine Favoriten und Sperren unter deinem Namen gespeichert werden.</p>
     <div id="whois-list" class="whois-list"></div>
-    <button class="btn ghost" id="whois-skip">Nur ansehen</button>
+    <form id="whois-open" class="inline" hidden>
+      <input type="text" id="whois-name" placeholder="Dein Name" maxlength="40" autocomplete="name">
+      <button class="btn primary">Weiter</button>
+    </form>
+    <button class="btn ghost" id="whois-skip">Jemand anderes (nur ansehen)</button>
   </div>
 </div>
 
@@ -73,10 +77,11 @@ window.FP = {
   slug: <?= json_encode($g['slug']) ?>,
   client: <?= (int) $g['client_id'] ?>,
   csrf: <?= json_encode(csrf()) ?>,
+  open: <?= !empty($client['open_names']) ? 'true' : 'false' ?>,
   people: <?= json_encode($people, JSON_HEX_TAG | JSON_HEX_AMP) ?>,
   votes: <?= json_encode((object) votes_of((int) $g['id']), JSON_HEX_TAG | JSON_HEX_AMP) ?>
 };
 </script>
-<script src="/assets/gallery.js?v=4"></script>
+<script src="/assets/gallery.js?v=5"></script>
 </body>
 </html>

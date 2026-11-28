@@ -8,5 +8,5 @@
 <meta name="theme-color" content="#101010">
 <title><?= e($pageTitle ?? SITE_NAME) ?></title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="/assets/app.css?v=4">
+<link rel="stylesheet" href="/assets/app.css?v=5">
 </head>

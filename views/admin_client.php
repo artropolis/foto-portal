@@ -20,12 +20,18 @@
       <span class="chip"><?= e($p['name']) ?><button title="Entfernen" aria-label="<?= e($p['name']) ?> entfernen">✕</button></span>
     </form>
     <?php endforeach ?>
-    <?php if (!$people): ?><span class="muted">Noch niemand angelegt. Ohne Personen gibt es keine Favoriten und Sperren.</span><?php endif ?>
+    <?php if (!$people): ?><span class="muted"><?= $c['open_names'] ? 'Noch niemand eingetragen. Namen erscheinen hier, sobald jemand abstimmt.' : 'Noch niemand angelegt. Ohne Personen gibt es keine Favoriten und Sperren.' ?></span><?php endif ?>
   </div>
   <form method="post" action="/admin/client/<?= (int) $c['id'] ?>/people/add" class="inline">
     <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
     <input type="text" name="names" placeholder="Namen, mit Komma getrennt: Dag, Vincent" required>
     <button class="btn">Hinzufügen</button>
+  </form>
+
+  <form method="post" action="/admin/client/<?= (int) $c['id'] ?>/save" class="openform">
+    <input type="hidden" name="csrf" value="<?= e(csrf()) ?>"><input type="hidden" name="name" value="<?= e($c['name']) ?>">
+    <label class="check"><input type="checkbox" name="open_names" value="1"<?= $c['open_names'] ? ' checked' : '' ?> onchange="this.form.submit()">
+      Offene Namensabfrage: Besucher:innen tragen ihren Namen selbst ein</label>
   </form>
 
   <div class="row"><h2>Galerien</h2></div>

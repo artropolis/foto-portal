@@ -82,6 +82,34 @@ final class Db
                 PRAGMA user_version = 3;
             ');
         }
+        if ($version < 4) {
+            // Offene Namensabfrage je Kunde; dazu die ersten Kunden mit ihren Personen.
+            $pdo->exec('ALTER TABLE clients ADD COLUMN open_names INTEGER NOT NULL DEFAULT 0');
+            $seed = [
+                'SDP' => [0, ['Vincent', 'Dag', 'Arne']],
+                'Please Madame' => [0, ['Dominik', 'Niklas', 'Laurenz', 'Martin', 'Arne']],
+                'SPÖ' => [1, []],
+            ];
+            $abc = 'abcdefghjkmnpqrstuvwxyz23456789';
+            foreach ($seed as $name => [$open, $names]) {
+                $st = $pdo->prepare('SELECT 1 FROM clients WHERE name = ? COLLATE NOCASE');
+                $st->execute([$name]);
+                if ($st->fetchColumn()) {
+                    continue;
+                }
+                $slug = strtolower(str_replace([' ', 'Ö'], ['-', 'oe'], $name)) . '-';
+                for ($i = 0; $i < 6; $i++) {
+                    $slug .= $abc[random_int(0, strlen($abc) - 1)];
+                }
+                $pdo->prepare('INSERT INTO clients (slug, name, open_names, created_at) VALUES (?, ?, ?, ?)')
+                    ->execute([$slug, $name, $open, time()]);
+                $cid = $pdo->lastInsertId();
+                foreach ($names as $n) {
+                    $pdo->prepare('INSERT INTO people (client_id, name) VALUES (?, ?)')->execute([$cid, $n]);
+                }
+            }
+            $pdo->exec('PRAGMA user_version = 4');
+        }
     }
 
     public static function all(string $sql, array $p = []): array

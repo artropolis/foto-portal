@@ -123,3 +123,4 @@ label.check{display:flex;gap:10px;align-items:center;color:var(--text)}
 .btn.vote.block.on{background:#ffb224;border-color:#ffb224;color:#111}
 .lb-votes{margin:8px 0 0;font-size:.9rem;min-height:1.2em;text-align:center}
 @media (max-width:700px){.lb-top{flex-direction:column;align-items:stretch}.lb-actions{flex-wrap:wrap}.lb-actions .btn{flex:1;padding:9px 8px;font-size:.82rem}.lb-actions #lb-close{flex:none}}
+.whois .card{max-height:90vh;overflow:auto}.whois .inline{margin:0 0 12px}.openform{margin:0 0 8px}
