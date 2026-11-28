@@ -12,12 +12,21 @@ foreach ($files as $f) {
 ?>
 <body class="client">
 <header class="bar">
-  <span class="brand"><?= e(SITE_NAME) ?></span>
-  <span class="muted"><?= count($files) ?> Dateien</span>
+  <?php if ($client): ?><a class="brand" href="/c/<?= e($client['slug']) ?>">← <?= e($client['name']) ?></a>
+  <?php else: ?><span class="brand"><?= e(SITE_NAME) ?></span><?php endif ?>
+  <span class="muted"><span id="who"></span><?= count($files) ?> Dateien</span>
 </header>
 <main class="wrap wide">
   <h1><?= e($g['title']) ?></h1>
   <?php if (!$files): ?><p class="muted">In dieser Galerie liegen noch keine Bilder.</p><?php endif ?>
+  <?php if ($people && $files): ?>
+  <div class="filters" id="filters">
+    <button class="btn on" data-f="all">Alle</button>
+    <button class="btn" data-f="mine">Meine Favoriten</button>
+    <button class="btn" data-f="fav">Alle Favoriten</button>
+    <button class="btn" data-f="block">Gesperrt</button>
+  </div>
+  <?php endif ?>
   <div id="grid" class="grid"></div>
 </main>
 <?php if ($mayDownload && $files): ?>
@@ -32,10 +41,21 @@ foreach ($files as $f) {
 </div>
 <?php endif ?>
 
+<div id="whois" class="whois" hidden>
+  <div class="card">
+    <h1>Wer bist du?</h1>
+    <p class="muted">Damit deine Favoriten und Sperren unter deinem Namen gespeichert werden.</p>
+    <div id="whois-list" class="whois-list"></div>
+    <button class="btn ghost" id="whois-skip">Nur ansehen</button>
+  </div>
+</div>
+
 <div id="lb" class="lb" hidden>
   <div class="lb-top">
     <span id="lb-name"></span>
     <span class="lb-actions">
+      <button class="btn vote fav" id="lb-fav" hidden>♥ Favorit</button>
+      <button class="btn vote block" id="lb-block" hidden>⊘ Sperren</button>
       <button class="btn" id="lb-pick" hidden>Auswählen</button>
       <button class="btn" id="lb-save" hidden>Auf dem Handy sichern</button>
       <a class="btn" id="lb-dl" hidden>Download</a>
@@ -43,12 +63,20 @@ foreach ($files as $f) {
     </span>
   </div>
   <button class="lb-nav prev" id="lb-prev" aria-label="Vorheriges Bild">‹</button>
-  <div class="lb-stage"><img id="lb-img" alt=""><p id="lb-note" class="muted"></p></div>
+  <div class="lb-stage"><img id="lb-img" alt=""><p id="lb-votes" class="lb-votes"></p><p id="lb-note" class="muted"></p></div>
   <button class="lb-nav next" id="lb-next" aria-label="Nächstes Bild">›</button>
 </div>
 <script>
-window.FP = { items: <?= json_encode($items, JSON_HEX_TAG | JSON_HEX_AMP) ?>, download: <?= $mayDownload ? 'true' : 'false' ?> };
+window.FP = {
+  items: <?= json_encode($items, JSON_HEX_TAG | JSON_HEX_AMP) ?>,
+  download: <?= $mayDownload ? 'true' : 'false' ?>,
+  slug: <?= json_encode($g['slug']) ?>,
+  client: <?= (int) $g['client_id'] ?>,
+  csrf: <?= json_encode(csrf()) ?>,
+  people: <?= json_encode($people, JSON_HEX_TAG | JSON_HEX_AMP) ?>,
+  votes: <?= json_encode((object) votes_of((int) $g['id']), JSON_HEX_TAG | JSON_HEX_AMP) ?>
+};
 </script>
-<script src="/assets/gallery.js?v=2"></script>
+<script src="/assets/gallery.js?v=4"></script>
 </body>
 </html>

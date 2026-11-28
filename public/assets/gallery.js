@@ -1,10 +1,159 @@
 (function () {
   'use strict';
-  var FP = window.FP, items = FP.items;
+  var FP = window.FP, items = FP.items, people = FP.people || [], votes = FP.votes || {};
   var $ = function (id) { return document.getElementById(id); };
   var grid = $('grid'), lb = $('lb'), img = $('lb-img');
   var current = -1, ROW = window.innerWidth < 700 ? 130 : 240;
+  var voting = people.length > 0, me = null, filter = 'all';
 
+  // ---------- Personen ----------
+  var byId = {};
+  people.forEach(function (p) { byId[p.id] = p; });
+  people.forEach(function (p) {
+    var one = p.name.charAt(0).toUpperCase();
+    var clash = people.some(function (q) { return q.id !== p.id && q.name.charAt(0).toUpperCase() === one; });
+    p.short = clash ? p.name.slice(0, 2) : one;
+  });
+  var KEY = 'fp-person-' + FP.client;
+  function remember(id) { try { if (id) localStorage.setItem(KEY, id); else localStorage.removeItem(KEY); } catch (e) {} }
+  try { var saved = parseInt(localStorage.getItem(KEY), 10); if (byId[saved]) me = saved; } catch (e) {}
+
+  function showWho() {
+    var who = $('who');
+    if (!voting || !who) return;
+    who.textContent = '';
+    var b = document.createElement('button');
+    b.className = 'linkbtn';
+    b.textContent = me ? 'Du bist ' + byId[me].name + ' · wechseln' : 'Namen wählen';
+    b.addEventListener('click', askWho);
+    who.appendChild(b);
+    who.appendChild(document.createTextNode(' · '));
+  }
+  function askWho() {
+    var list = $('whois-list');
+    list.textContent = '';
+    people.forEach(function (p) {
+      var b = document.createElement('button');
+      b.className = 'btn' + (p.id === me ? ' primary' : '');
+      b.textContent = p.name;
+      b.addEventListener('click', function () { me = p.id; remember(me); $('whois').hidden = true; showWho(); paintAll(); });
+      list.appendChild(b);
+    });
+    $('whois').hidden = false;
+  }
+  if (voting) {
+    $('whois-skip').addEventListener('click', function () { $('whois').hidden = true; });
+  }
+
+  // ---------- Stimmen ----------
+  function myMark(it) {
+    var v = votes[it.t] || [];
+    for (var k = 0; k < v.length; k++) { if (v[k][0] === me) return v[k][1]; }
+    return null;
+  }
+  function has(it, mark, person) {
+    return (votes[it.t] || []).some(function (v) { return v[1] === mark && (!person || v[0] === person); });
+  }
+  function names(it, mark) {
+    return (votes[it.t] || []).filter(function (v) { return v[1] === mark && byId[v[0]]; })
+      .map(function (v) { return byId[v[0]].name; });
+  }
+  function paint(i) {
+    if (!voting) return;
+    var it = items[i], a = grid.children[i], box = a.querySelector('.marks'), mine = myMark(it);
+    box.textContent = '';
+    (votes[it.t] || []).forEach(function (v) {
+      if (!byId[v[0]]) return;
+      var c = document.createElement('b');
+      c.className = v[1];
+      c.textContent = byId[v[0]].short;
+      c.title = byId[v[0]].name + ': ' + (v[1] === 'fav' ? 'Favorit' : 'gesperrt');
+      box.appendChild(c);
+    });
+    a.classList.toggle('blocked', has(it, 'block'));
+    a.querySelector('.vfav').classList.toggle('on', mine === 'fav');
+    a.querySelector('.vblock').classList.toggle('on', mine === 'block');
+    if (i === current) paintLightbox();
+  }
+  function paintAll() {
+    items.forEach(function (_, i) { paint(i); });
+    applyFilter();
+  }
+  function paintLightbox() {
+    if (!voting || current < 0) return;
+    var it = items[current], mine = myMark(it);
+    $('lb-fav').classList.toggle('on', mine === 'fav');
+    $('lb-block').classList.toggle('on', mine === 'block');
+    var fav = names(it, 'fav'), bl = names(it, 'block'), parts = [];
+    if (fav.length) parts.push('♥ ' + fav.join(', '));
+    if (bl.length) parts.push('⊘ gesperrt von ' + bl.join(', '));
+    $('lb-votes').textContent = parts.join('   ·   ');
+  }
+  function vote(i, mark) {
+    if (!me) { askWho(); return; }
+    var it = items[i], next = myMark(it) === mark ? null : mark;
+    // Sofort anzeigen, bei Fehler zurücknehmen.
+    var before = (votes[it.t] || []).slice();
+    votes[it.t] = before.filter(function (v) { return v[0] !== me; });
+    if (next) votes[it.t].push([me, next]);
+    paint(i);
+    fetch('/g/' + FP.slug + '/vote', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF': FP.csrf, 'Accept': 'application/json' },
+      body: JSON.stringify({ token: it.t, person: me, mark: next })
+    }).then(function (r) {
+      if (!r.ok) throw new Error();
+      return r.json();
+    }).then(function (j) {
+      votes[it.t] = j.votes[it.t] || [];
+      paint(i);
+    }).catch(function () {
+      votes[it.t] = before;
+      paint(i);
+      alert('Die Markierung konnte nicht gespeichert werden. Bitte Seite neu laden und erneut versuchen.');
+    });
+  }
+  function poll() {
+    if (document.hidden) return;
+    fetch('/g/' + FP.slug + '/votes', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { if (j) { votes = Array.isArray(j.votes) ? {} : j.votes; paintAll(); } })
+      .catch(function () {});
+  }
+
+  // ---------- Filter ----------
+  function visible(i) {
+    var it = items[i];
+    if (filter === 'mine') return !!me && has(it, 'fav', me);
+    if (filter === 'fav') return has(it, 'fav');
+    if (filter === 'block') return has(it, 'block');
+    return true;
+  }
+  function applyFilter() {
+    items.forEach(function (_, i) { grid.children[i].style.display = visible(i) ? '' : 'none'; });
+  }
+  if (voting && $('filters')) {
+    $('filters').addEventListener('click', function (e) {
+      var f = e.target.dataset.f;
+      if (!f) return;
+      if (f === 'mine' && !me) { askWho(); return; }
+      filter = f;
+      [].forEach.call(this.children, function (b) { b.classList.toggle('on', b.dataset.f === f); });
+      applyFilter();
+    });
+  }
+
+  // ---------- Raster ----------
+  function mini(cls, label, sign, i, mark) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'vbtn ' + cls;
+    b.textContent = sign;
+    b.setAttribute('aria-label', label);
+    b.title = label;
+    b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); vote(i, mark); });
+    return b;
+  }
   items.forEach(function (it, i) {
     var ratio = it.w && it.h ? it.w / it.h : 1.5;
     var a = document.createElement('a');
@@ -36,11 +185,21 @@
       pk.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); toggle(i); });
       a.appendChild(pk);
     }
+    if (voting) {
+      var marks = document.createElement('span');
+      marks.className = 'marks';
+      a.appendChild(marks);
+      var vb = document.createElement('span');
+      vb.className = 'vbtns';
+      vb.appendChild(mini('vfav', 'Favorit', '♥', i, 'fav'));
+      vb.appendChild(mini('vblock', 'Sperren', '⊘', i, 'block'));
+      a.appendChild(vb);
+    }
     a.addEventListener('click', function (e) { e.preventDefault(); open(i); });
     grid.appendChild(a);
   });
 
-  // Auswahl für den Sammeldownload. Lebt nur in dieser Ansicht und wird nirgends gespeichert.
+  // ---------- Auswahl für den Sammeldownload (wird nirgends gespeichert) ----------
   var picked = {};
   function fmt(bytes) {
     var u = ['B', 'KB', 'MB', 'GB'], i = 0;
@@ -85,18 +244,24 @@
     $('lb-pick').addEventListener('click', function () { toggle(current); });
   }
 
+  // ---------- Großansicht ----------
   var canShare = !!(navigator.canShare && window.File &&
     navigator.canShare({ files: [new File([''], 'a.jpg', { type: 'image/jpeg' })] }) &&
     window.matchMedia('(pointer: coarse)').matches);
   var readyBlob = null;
 
+  function step(dir) {
+    var i = current + dir;
+    while (i >= 0 && i < items.length && !visible(i)) i += dir;
+    open(i);
+  }
   function open(i) {
     if (i < 0 || i >= items.length) return;
     current = i;
     var it = items[i];
     readyBlob = null;
     $('lb-name').textContent = it.n + '  ·  ' + (i + 1) + ' / ' + items.length;
-    $('lb-note').textContent = it.w ? (it.note || '') : 'Für diese Datei gibt es keine Vorschau (' + it.s + ').';
+    $('lb-note').textContent = it.w ? '' : 'Für diese Datei gibt es keine Vorschau (' + it.s + ').';
     if (it.w) { img.hidden = false; img.src = '/f/' + it.t + '/l'; } else { img.hidden = true; img.removeAttribute('src'); }
     var dl = $('lb-dl'), save = $('lb-save');
     dl.hidden = !FP.download;
@@ -105,21 +270,26 @@
     save.hidden = !(FP.download && canShare && it.w);
     save.textContent = 'Auf dem Handy sichern';
     save.disabled = false;
-    $('lb-pick').hidden = !FP.download;
+    $('lb-pick').hidden = !(FP.download && $('dl-all'));
+    $('lb-fav').hidden = $('lb-block').hidden = !voting;
     refresh();
+    paintLightbox();
     lb.hidden = false;
     document.body.style.overflow = 'hidden';
     history.replaceState(null, '', '#' + (i + 1));
     var nx = items[i + 1];
     if (nx && nx.w) { new Image().src = '/f/' + nx.t + '/l'; }
   }
-
   function close() {
     current = -1;
     lb.hidden = true;
     img.removeAttribute('src');
     document.body.style.overflow = '';
     history.replaceState(null, '', location.pathname);
+  }
+  if (voting) {
+    $('lb-fav').addEventListener('click', function () { vote(current, 'fav'); });
+    $('lb-block').addEventListener('click', function () { vote(current, 'block'); });
   }
 
   // Öffnet das Teilen-Menü des Telefons; dort steht „Bild sichern“ bzw. die Galerie-App.
@@ -153,13 +323,15 @@
   });
 
   $('lb-close').addEventListener('click', close);
-  $('lb-prev').addEventListener('click', function () { open(current - 1); });
-  $('lb-next').addEventListener('click', function () { open(current + 1); });
+  $('lb-prev').addEventListener('click', function () { step(-1); });
+  $('lb-next').addEventListener('click', function () { step(1); });
   document.addEventListener('keydown', function (e) {
     if (lb.hidden) return;
     if (e.key === 'Escape') close();
-    if (e.key === 'ArrowLeft') open(current - 1);
-    if (e.key === 'ArrowRight') open(current + 1);
+    if (e.key === 'ArrowLeft') step(-1);
+    if (e.key === 'ArrowRight') step(1);
+    if (voting && (e.key === 'f' || e.key === 'F')) vote(current, 'fav');
+    if (voting && (e.key === 'x' || e.key === 'X')) vote(current, 'block');
   });
   var sx = null, sy = null;
   lb.addEventListener('touchstart', function (e) {
@@ -169,7 +341,7 @@
     if (sx === null) return;
     var dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
     sx = null;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) open(current + (dx < 0 ? 1 : -1));
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
     else if (dy > 90 && Math.abs(dy) > Math.abs(dx) * 1.5) close();
   }, { passive: true });
   if (!FP.download) {
@@ -177,6 +349,12 @@
   }
 
   refresh();
+  if (voting) {
+    showWho();
+    paintAll();
+    if (!me && items.length) askWho();
+    setInterval(poll, 20000);
+  }
   var start = parseInt(location.hash.slice(1), 10);
   if (start) open(start - 1);
 })();

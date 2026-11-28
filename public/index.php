@@ -22,7 +22,16 @@ if ($path === '/') {
     exit;
 }
 
-if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip)?$#', $path, $m)) {
+if (preg_match('#^/c/([a-z0-9-]+)$#', $path, $m)) {
+    $c = Db::one('SELECT * FROM clients WHERE slug = ?', [$m[1]]);
+    if (!$c) {
+        fail(404, 'Diese Seite gibt es nicht oder nicht mehr.');
+    }
+    render('client', ['c' => $c, 'galleries' => galleries_with_stats('g.client_id = ?', [$c['id']])]);
+    exit;
+}
+
+if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes)?$#', $path, $m)) {
     $g = Db::one('SELECT * FROM galleries WHERE slug = ?', [$m[1]]);
     if (!$g) {
         fail(404, 'Diese Galerie gibt es nicht oder nicht mehr.');
@@ -42,6 +51,32 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip)?$#', $path, $m)) {
         exit;
     }
     $files = Db::all('SELECT * FROM files WHERE gallery_id = ? AND status = "ready" ORDER BY name COLLATE NOCASE', [$g['id']]);
+    $people = people_of($g['client_id'] === null ? null : (int) $g['client_id']);
+    if (($m[2] ?? '') === '/votes') {
+        session_write_close();
+        json_out(['votes' => votes_of((int) $g['id'])]);
+    }
+    if (($m[2] ?? '') === '/vote') {
+        if (!$isPost) {
+            fail(405, 'Nicht erlaubt.');
+        }
+        check_csrf();
+        $in = json_decode(file_get_contents('php://input') ?: '', true) ?: [];
+        $person = (int) ($in['person'] ?? 0);
+        $mark = $in['mark'] ?? null;
+        $f = Db::one('SELECT id FROM files WHERE token = ? AND gallery_id = ? AND status = "ready"', [(string) ($in['token'] ?? ''), $g['id']]);
+        if (!$f || !in_array($person, array_column($people, 'id')) || !in_array($mark, ['fav', 'block', null], true)) {
+            fail(400, 'Ungültige Angaben.');
+        }
+        if ($mark === null) {
+            Db::run('DELETE FROM votes WHERE file_id = ? AND person_id = ?', [$f['id'], $person]);
+        } else {
+            Db::run('INSERT INTO votes (file_id, person_id, mark, updated_at) VALUES (?, ?, ?, ?)
+                ON CONFLICT(file_id, person_id) DO UPDATE SET mark = excluded.mark, updated_at = excluded.updated_at',
+                [$f['id'], $person, $mark, time()]);
+        }
+        json_out(['votes' => votes_of((int) $g['id'], (int) $f['id'])]);
+    }
     if (($m[2] ?? '') === '/zip') {
         if (!$isPost) {
             redirect('/g/' . $g['slug']);
@@ -81,7 +116,8 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip)?$#', $path, $m)) {
         Zip::stream($entries);
         exit;
     }
-    render('gallery', ['g' => $g, 'files' => $files]);
+    render('gallery', ['g' => $g, 'files' => $files, 'people' => $people,
+        'client' => $g['client_id'] ? Db::one('SELECT * FROM clients WHERE id = ?', [$g['client_id']]) : null]);
     exit;
 }
 
@@ -188,12 +224,55 @@ if ($path === '/admin/logout' && $isPost) {
 }
 
 if ($path === '/admin') {
-    $galleries = Db::all('SELECT g.*, (SELECT COUNT(*) FROM files f WHERE f.gallery_id = g.id AND f.status = "ready") AS n,
-        (SELECT COALESCE(SUM(size), 0) FROM files f WHERE f.gallery_id = g.id) AS bytes,
-        (SELECT token FROM files f WHERE f.gallery_id = g.id AND f.status = "ready" AND f.w > 0 ORDER BY name LIMIT 1) AS cover
-        FROM galleries g ORDER BY created_at DESC');
+    $clients = Db::all('SELECT c.*, (SELECT COUNT(*) FROM galleries g WHERE g.client_id = c.id) AS n,
+        (SELECT GROUP_CONCAT(name, ", ") FROM people p WHERE p.client_id = c.id) AS people
+        FROM clients c ORDER BY name COLLATE NOCASE');
     $free = @disk_free_space(DATA_DIR);
-    render('admin_home', ['galleries' => $galleries, 'free' => $free === false ? null : (int) $free]);
+    render('admin_home', ['clients' => $clients, 'galleries' => galleries_with_stats('g.client_id IS NULL'),
+        'free' => $free === false ? null : (int) $free]);
+    exit;
+}
+
+if ($path === '/admin/client/create' && $isPost) {
+    $name = trim((string) ($_POST['name'] ?? ''));
+    if ($name === '') {
+        redirect('/admin');
+    }
+    do {
+        $slug = slugify($name) . '-' . random_code(6);
+    } while (Db::one('SELECT 1 FROM clients WHERE slug = ?', [$slug]));
+    Db::run('INSERT INTO clients (slug, name, created_at) VALUES (?, ?, ?)', [$slug, mb_substr($name, 0, 120), time()]);
+    redirect('/admin/client/' . Db::pdo()->lastInsertId());
+}
+
+if (preg_match('#^/admin/client/(\d+)(/people/add|/people/delete|/delete)?$#', $path, $m)) {
+    $c = Db::one('SELECT * FROM clients WHERE id = ?', [$m[1]]);
+    if (!$c) {
+        fail(404, 'Kunde nicht gefunden.');
+    }
+    $action = $m[2] ?? '';
+    if ($isPost && $action === '/people/add') {
+        foreach (preg_split('/[,;\n]+/', (string) ($_POST['names'] ?? '')) as $n) {
+            $n = mb_substr(trim($n), 0, 40);
+            if ($n !== '' && !Db::one('SELECT 1 FROM people WHERE client_id = ? AND name = ? COLLATE NOCASE', [$c['id'], $n])) {
+                Db::run('INSERT INTO people (client_id, name) VALUES (?, ?)', [$c['id'], $n]);
+            }
+        }
+        redirect('/admin/client/' . $c['id']);
+    }
+    if ($isPost && $action === '/people/delete') {
+        Db::run('DELETE FROM people WHERE id = ? AND client_id = ?', [(int) ($_POST['person'] ?? 0), $c['id']]);
+        redirect('/admin/client/' . $c['id']);
+    }
+    if ($isPost && $action === '/delete') {
+        if (Db::one('SELECT 1 FROM galleries WHERE client_id = ?', [$c['id']])) {
+            fail(400, 'Der Kunde hat noch Galerien. Bitte zuerst die Galerien löschen oder verschieben.');
+        }
+        Db::run('DELETE FROM clients WHERE id = ?', [$c['id']]);
+        redirect('/admin');
+    }
+    render('admin_client', ['c' => $c, 'people' => people_of((int) $c['id']),
+        'galleries' => galleries_with_stats('g.client_id = ?', [$c['id']])]);
     exit;
 }
 
@@ -205,7 +284,8 @@ if ($path === '/admin/gallery/create' && $isPost) {
     do {
         $slug = slugify($title) . '-' . random_code(6);
     } while (Db::one('SELECT 1 FROM galleries WHERE slug = ?', [$slug]));
-    Db::run('INSERT INTO galleries (slug, title, created_at) VALUES (?, ?, ?)', [$slug, mb_substr($title, 0, 120), time()]);
+    $cid = Db::one('SELECT id FROM clients WHERE id = ?', [(int) ($_POST['client_id'] ?? 0)])['id'] ?? null;
+    Db::run('INSERT INTO galleries (slug, title, client_id, created_at) VALUES (?, ?, ?, ?)', [$slug, mb_substr($title, 0, 120), $cid, time()]);
     redirect('/admin/gallery/' . Db::pdo()->lastInsertId());
 }
 
@@ -224,8 +304,13 @@ if (preg_match('#^/admin/gallery/(\d+)(/save|/delete)?$#', $path, $m)) {
         } elseif ($pw !== '') {
             $hash = password_hash($pw, PASSWORD_DEFAULT);
         }
-        Db::run('UPDATE galleries SET title = ?, password_hash = ?, allow_download = ? WHERE id = ?',
-            [mb_substr($title, 0, 120), $hash, empty($_POST['allow_download']) ? 0 : 1, $g['id']]);
+        $cid = Db::one('SELECT id FROM clients WHERE id = ?', [(int) ($_POST['client_id'] ?? 0)])['id'] ?? null;
+        if ($cid !== ($g['client_id'] === null ? null : (int) $g['client_id'])) {
+            // Beim Wechsel des Kunden passen die bisherigen Stimmen nicht mehr zu den Personen.
+            Db::run('DELETE FROM votes WHERE file_id IN (SELECT id FROM files WHERE gallery_id = ?)', [$g['id']]);
+        }
+        Db::run('UPDATE galleries SET title = ?, password_hash = ?, allow_download = ?, client_id = ? WHERE id = ?',
+            [mb_substr($title, 0, 120), $hash, empty($_POST['allow_download']) ? 0 : 1, $cid, $g['id']]);
         redirect('/admin/gallery/' . $g['id'] . '?saved=1');
     }
     if ($action === '/delete' && $isPost) {
@@ -238,10 +323,13 @@ if (preg_match('#^/admin/gallery/(\d+)(/save|/delete)?$#', $path, $m)) {
         @rmdir(DATA_DIR . '/originals/' . $g['id']);
         @rmdir(DATA_DIR . '/previews/' . $g['id']);
         Db::run('DELETE FROM galleries WHERE id = ?', [$g['id']]);
-        redirect('/admin');
+        redirect($g['client_id'] ? '/admin/client/' . $g['client_id'] : '/admin');
     }
     $files = Db::all('SELECT * FROM files WHERE gallery_id = ? AND status != "uploading" ORDER BY name COLLATE NOCASE', [$g['id']]);
-    render('admin_gallery', ['g' => $g, 'files' => $files]);
+    render('admin_gallery', ['g' => $g, 'files' => $files,
+        'clients' => Db::all('SELECT id, name FROM clients ORDER BY name COLLATE NOCASE'),
+        'people' => people_of($g['client_id'] === null ? null : (int) $g['client_id']),
+        'votes' => votes_of((int) $g['id'])]);
     exit;
 }
 

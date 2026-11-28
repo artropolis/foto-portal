@@ -57,6 +57,31 @@ final class Db
             // Prüfsumme je Datei, damit der ZIP-Download ohne Vorablesen starten kann.
             $pdo->exec('ALTER TABLE files ADD COLUMN crc INTEGER; PRAGMA user_version = 2;');
         }
+        if ($version < 3) {
+            // Kundenordner mit Personen; Galerien hängen darunter. Stimmen je Person und Foto.
+            $pdo->exec('
+                CREATE TABLE clients (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    slug TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    created_at INTEGER NOT NULL
+                );
+                CREATE TABLE people (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+                    name TEXT NOT NULL
+                );
+                ALTER TABLE galleries ADD COLUMN client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL;
+                CREATE TABLE votes (
+                    file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+                    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+                    mark TEXT NOT NULL,
+                    updated_at INTEGER NOT NULL,
+                    PRIMARY KEY (file_id, person_id)
+                );
+                PRAGMA user_version = 3;
+            ');
+        }
     }
 
     public static function all(string $sql, array $p = []): array

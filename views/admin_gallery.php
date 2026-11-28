@@ -1,12 +1,14 @@
 <?php
 $pageTitle = $g['title'];
 require __DIR__ . '/_head.php';
-$scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') ? 'https' : 'http';
-$link = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? '') . '/g/' . $g['slug'];
+$link = base_url() . '/g/' . $g['slug'];
+$back = $g['client_id'] ? '/admin/client/' . (int) $g['client_id'] : '/admin';
+$byToken = [];
+foreach ($files as $f) { $byToken[$f['token']] = $f; }
 ?>
 <body>
 <header class="bar">
-  <a class="brand" href="/admin">← Galerien</a>
+  <a class="brand" href="<?= e($back) ?>">← Zurück</a>
   <a class="btn ghost" href="/g/<?= e($g['slug']) ?>" target="_blank" rel="noopener">Kundenansicht</a>
 </header>
 <main class="wrap">
@@ -30,6 +32,64 @@ $link = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? '') . '/g/' . $g['slug'];
   <div class="row"><h2><span id="count"><?= count($files) ?></span> Dateien</h2></div>
   <ul id="files" class="tiles"></ul>
 
+  <?php if ($people): ?>
+  <div class="row"><h2>Favoriten und Sperren</h2><span class="muted" id="vcount"></span></div>
+  <div class="filters" id="vfilters">
+    <button class="btn on" data-f="any">Alle markierten</button>
+    <button class="btn" data-f="fav">Favoriten</button>
+    <button class="btn" data-f="allfav">Favorit von allen</button>
+    <button class="btn" data-f="block">Gesperrt</button>
+    <button class="btn" data-f="mixed">Umstritten</button>
+    <button class="btn ghost" id="vcopy" type="button">Dateinamen kopieren</button>
+  </div>
+  <div class="tablewrap">
+  <table class="votes" id="vtable">
+    <thead><tr><th></th><th>Datei</th><?php foreach ($people as $p): ?><th><?= e($p['name']) ?></th><?php endforeach ?></tr></thead>
+    <tbody>
+    <?php foreach ($files as $f):
+        $v = [];
+        foreach ($votes[$f['token']] ?? [] as [$pid, $mark]) { $v[$pid] = $mark; }
+        if (!$v) { continue; }
+        $fav = count(array_keys($v, 'fav')); $block = count(array_keys($v, 'block')); ?>
+      <tr data-fav="<?= $fav ?>" data-block="<?= $block ?>" data-name="<?= e(pathinfo($f['name'], PATHINFO_FILENAME)) ?>">
+        <td><?php if ($f['w']): ?><img src="/f/<?= e($f['token']) ?>/t" alt="" loading="lazy"><?php endif ?></td>
+        <td><?= e($f['name']) ?></td>
+        <?php foreach ($people as $p): $mk = $v[$p['id']] ?? null; ?>
+        <td class="<?= e((string) $mk) ?>"><?= $mk === 'fav' ? '♥' : ($mk === 'block' ? '⊘' : '·') ?></td>
+        <?php endforeach ?>
+      </tr>
+    <?php endforeach ?>
+    </tbody>
+  </table>
+  </div>
+  <p class="muted" id="vempty" hidden>Keine Bilder in dieser Ansicht.</p>
+  <script>
+  (function () {
+    var total = <?= count($people) ?>, rows = [].slice.call(document.querySelectorAll('#vtable tbody tr')), cur = 'any';
+    function show(f) {
+      cur = f; var n = 0;
+      rows.forEach(function (r) {
+        var fav = +r.dataset.fav, bl = +r.dataset.block;
+        var ok = f === 'any' || (f === 'fav' && fav > 0) || (f === 'allfav' && fav === total) || (f === 'block' && bl > 0) || (f === 'mixed' && fav > 0 && bl > 0);
+        r.hidden = !ok; if (ok) n++;
+      });
+      document.getElementById('vcount').textContent = n + ' Bilder';
+      document.getElementById('vempty').hidden = n > 0;
+      [].forEach.call(document.querySelectorAll('#vfilters [data-f]'), function (b) { b.classList.toggle('on', b.dataset.f === f); });
+    }
+    document.getElementById('vfilters').addEventListener('click', function (e) { if (e.target.dataset.f) show(e.target.dataset.f); });
+    document.getElementById('vcopy').addEventListener('click', function () {
+      var names = rows.filter(function (r) { return !r.hidden; }).map(function (r) { return r.dataset.name; }).join(' ');
+      var done = function () { e.textContent = 'Kopiert'; setTimeout(function () { e.textContent = 'Dateinamen kopieren'; }, 1500); }, e = this;
+      (navigator.clipboard ? navigator.clipboard.writeText(names) : Promise.reject()).then(done, function () {
+        var t = document.createElement('textarea'); t.value = names; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); done();
+      });
+    });
+    show('any');
+  })();
+  </script>
+  <?php endif ?>
+
   <details class="settings"<?= isset($_GET['saved']) ? ' open' : '' ?>>
     <summary>Einstellungen</summary>
     <?php if (isset($_GET['saved'])): ?><p class="ok">Gespeichert.</p><?php endif ?>
@@ -41,6 +101,13 @@ $link = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? '') . '/g/' . $g['slug'];
       <?php if ($g['password_hash']): ?>
       <label class="check"><input type="checkbox" name="remove_password" value="1"> Passwortschutz entfernen</label>
       <?php endif ?>
+      <fieldset class="radios"><legend>Kunde</legend>
+        <label class="check"><input type="radio" name="client_id" value="0"<?= $g['client_id'] ? '' : ' checked' ?>> Ohne Kunde</label>
+        <?php foreach ($clients as $cl): ?>
+        <label class="check"><input type="radio" name="client_id" value="<?= (int) $cl['id'] ?>"<?= (int) $g['client_id'] === (int) $cl['id'] ? ' checked' : '' ?>> <?= e($cl['name']) ?></label>
+        <?php endforeach ?>
+        <p class="muted">Beim Wechsel des Kunden werden die bisherigen Favoriten und Sperren dieser Galerie gelöscht.</p>
+      </fieldset>
       <label class="check"><input type="checkbox" name="allow_download" value="1"<?= $g['allow_download'] ? ' checked' : '' ?>> Download der Originale erlauben</label>
       <button class="btn primary">Speichern</button>
     </form>
@@ -59,6 +126,6 @@ window.FP = {
   files: <?= json_encode(array_map('file_json', $files), JSON_HEX_TAG | JSON_HEX_AMP) ?>
 };
 </script>
-<script src="/assets/upload.js?v=1"></script>
+<script src="/assets/upload.js?v=2"></script>
 </body>
 </html>

@@ -15,9 +15,9 @@ Kundengalerien für clients.arne-mueseler.com. PHP 8 und SQLite, keine weiteren 
 
 ## Stand
 
-Vorhanden: Galerien anlegen, Hochladen in Teilstücken mit Fortsetzen, Vorschau für JPG, PNG, CR2, CR3, DNG, Passwortschutz, Großansicht, Einzeldownload, Sichern am Handy.
+Vorhanden: Kundenordner mit Personen, Favoriten und Sperren je Person, ZIP-Sammeldownload mit Auswahl, Galerien anlegen, Hochladen in Teilstücken mit Fortsetzen, Vorschau für JPG, PNG, CR2, CR3, DNG, Passwortschutz, Großansicht, Einzeldownload, Sichern am Handy.
 
-Offen: ZIP-Download, Auswahl und Markierungen, Kommentare, Wasserzeichen, RAW und JPG gleichen Namens zusammenlegen, Sicherung und Überwachung.
+Offen: Kommentare, Wasserzeichen, RAW und JPG gleichen Namens zusammenlegen, Sicherung und Überwachung.
 
 ## Lokal testen
 

@@ -175,3 +175,34 @@ function file_crc(string $path): int
 {
     return (int) hexdec(hash_file('crc32b', $path));
 }
+
+function galleries_with_stats(string $where, array $params = []): array
+{
+    return Db::all('SELECT g.*, (SELECT COUNT(*) FROM files f WHERE f.gallery_id = g.id AND f.status = "ready") AS n,
+        (SELECT COALESCE(SUM(size), 0) FROM files f WHERE f.gallery_id = g.id) AS bytes,
+        (SELECT token FROM files f WHERE f.gallery_id = g.id AND f.status = "ready" AND f.w > 0 ORDER BY name LIMIT 1) AS cover
+        FROM galleries g WHERE ' . $where . ' ORDER BY created_at DESC', $params);
+}
+
+function people_of(?int $clientId): array
+{
+    return $clientId ? Db::all('SELECT id, name FROM people WHERE client_id = ? ORDER BY name COLLATE NOCASE', [$clientId]) : [];
+}
+
+/** @return array<string, list<array{0:int,1:string}>> Stimmen je Datei-Kennung */
+function votes_of(int $galleryId, ?int $fileId = null): array
+{
+    $rows = Db::all('SELECT f.token, v.person_id, v.mark FROM votes v JOIN files f ON f.id = v.file_id
+        WHERE f.gallery_id = ?' . ($fileId ? ' AND f.id = ' . (int) $fileId : ''), [$galleryId]);
+    $out = [];
+    foreach ($rows as $r) {
+        $out[$r['token']][] = [(int) $r['person_id'], $r['mark']];
+    }
+    return $out;
+}
+
+function base_url(): string
+{
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    return ($https ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? '');
+}
