@@ -7,6 +7,7 @@ date_default_timezone_set('Europe/Vienna');
 $config = [
     'data_dir'   => dirname(__DIR__) . '/data',
     'site_name'  => 'Arne Müseler',
+    'homepage'   => 'https://arne-mueseler.com',
     'thumb_size' => 600,
     'large_size' => 2400,
 ];
@@ -15,6 +16,7 @@ if (is_file(dirname(__DIR__) . '/config.php')) {
 }
 define('DATA_DIR', rtrim($config['data_dir'], '/'));
 define('SITE_NAME', $config['site_name']);
+define('HOMEPAGE', $config['homepage']);
 define('THUMB_SIZE', (int) $config['thumb_size']);
 define('LARGE_SIZE', (int) $config['large_size']);
 

@@ -1,7 +1,7 @@
 <?php $pageTitle = $c['name']; require __DIR__ . '/_head.php'; $link = base_url() . '/c/' . $c['slug']; ?>
 <body>
 <header class="bar">
-  <a class="brand" href="/admin">← Kunden</a>
+  <?= logo() ?><a class="brand grow" href="/admin">← Kunden</a>
   <a class="btn ghost" href="/c/<?= e($c['slug']) ?>" target="_blank" rel="noopener">Kundenansicht</a>
 </header>
 <main class="wrap">

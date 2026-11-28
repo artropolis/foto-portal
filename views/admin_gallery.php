@@ -8,7 +8,7 @@ foreach ($files as $f) { $byToken[$f['token']] = $f; }
 ?>
 <body>
 <header class="bar">
-  <a class="brand" href="<?= e($back) ?>">← Zurück</a>
+  <?= logo() ?><a class="brand grow" href="<?= e($back) ?>">← Zurück</a>
   <a class="btn ghost" href="/g/<?= e($g['slug']) ?>" target="_blank" rel="noopener">Kundenansicht</a>
 </header>
 <main class="wrap">

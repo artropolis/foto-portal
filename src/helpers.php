@@ -206,3 +206,17 @@ function base_url(): string
     $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
     return ($https ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? '');
 }
+
+/** Logo als Link: angemeldet zur Verwaltung, sonst zur Übersicht des jeweiligen Kunden. */
+function logo(bool $big = false, ?array $client = null): string
+{
+    $href = is_admin() ? '/admin' : ($client ? '/c/' . $client['slug'] : '/');
+    $size = $big ? 96 : 36;
+    return '<a class="logolink' . ($big ? ' big' : '') . '" href="' . e($href) . '" title="' . (is_admin() ? 'Zur Übersicht aller Galerien' : 'Zur Übersicht') . '">'
+        . '<img class="logo" src="/assets/logo.png" width="' . $size . '" height="' . $size . '" alt="' . e(SITE_NAME) . '"></a>';
+}
+
+function homepage_label(): string
+{
+    return preg_replace('#^https?://(www\.)?#', '', rtrim(HOMEPAGE, '/')) ?? HOMEPAGE;
+}

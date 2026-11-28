@@ -49,7 +49,7 @@ $hasAdmin = Db::setting('admin_hash') !== null;
 // ---------- Öffentliche Seiten ----------
 
 if ($path === '/') {
-    render('message', ['title' => SITE_NAME, 'message' => 'Kundenbereich. Bitte den Link aus der Einladung verwenden.']);
+    render('message', ['title' => SITE_NAME, 'message' => 'Kundenbereich. Bitte den Link aus der Einladung verwenden.', 'home' => true]);
     exit;
 }
 

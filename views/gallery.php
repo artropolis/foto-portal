@@ -12,8 +12,8 @@ foreach ($files as $f) {
 ?>
 <body class="client">
 <header class="bar">
-  <?php if ($client): ?><img class="logo" src="/assets/logo.png" width="36" height="36" alt="<?= e(SITE_NAME) ?>"><a class="brand grow" href="/c/<?= e($client['slug']) ?>">← <?= e($client['name']) ?></a>
-  <?php else: ?><img class="logo" src="/assets/logo.png" width="36" height="36" alt="<?= e(SITE_NAME) ?>"><?php endif ?>
+  <?php if ($client): ?><?= logo(false, $client) ?><a class="brand grow" href="/c/<?= e($client['slug']) ?>">← <?= e($client['name']) ?></a>
+  <?php else: ?><?= logo(false, $client) ?><?php endif ?>
   <span class="muted"><span id="who"></span><?= count($files) ?> Dateien</span>
 </header>
 <main class="wrap wide">
@@ -29,6 +29,7 @@ foreach ($files as $f) {
   <?php endif ?>
   <div id="grid" class="grid"></div>
 </main>
+<?php require __DIR__ . '/_foot.php'; ?>
 <?php if ($mayDownload && $files): ?>
 <form id="zipform" method="post" action="/g/<?= e($g['slug']) ?>/zip" hidden><input type="hidden" name="tokens" id="ziptokens"></form>
 <div class="dlbar">

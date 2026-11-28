@@ -1,7 +1,7 @@
 <?php $pageTitle = $setup ? 'Einrichtung' : 'Anmelden'; require __DIR__ . '/_head.php'; ?>
 <body class="center">
 <main class="card">
-  <img class="logo big" src="/assets/logo.png" width="96" height="96" alt="<?= e(SITE_NAME) ?>">
+  <?= logo(true) ?>
   <h1><?= $setup ? 'Passwort festlegen' : 'Anmelden' ?></h1>
   <?php if ($setup): ?><p>Einmalige Einrichtung: Lege das Passwort für die Verwaltung fest.</p><?php endif ?>
   <?php if ($error): ?><p class="error"><?= e($error) ?></p><?php endif ?>
@@ -18,5 +18,6 @@
     <button class="btn primary" type="submit"><?= $setup ? 'Speichern' : 'Anmelden' ?></button>
   </form>
 </main>
+<?php require __DIR__ . '/_foot.php'; ?>
 </body>
 </html>
