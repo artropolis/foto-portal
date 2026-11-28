@@ -1,0 +1,53 @@
+name: Sicherung
+# Zieht täglich eine geprüfte Kopie der Datenbank vom Server und bewahrt sie 90 Tage bei GitHub auf.
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    env:
+      SITE: https://clients.arne-mueseler.com
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      SSH_KEY: ${{ secrets.SSH_KEY }}
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+    steps:
+      - name: Verbindung einrichten
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
+      - name: Sicherung auf dem Server erzeugen und abholen
+        run: |
+          TOKEN=$(ssh -i ~/.ssh/id_deploy "$SSH_USER@$SSH_HOST" "cat '$DEPLOY_PATH/data/backup_token'")
+          echo "::add-mask::$TOKEN"
+          RESULT=$(curl -fsS --max-time 120 -X POST -H "X-Backup-Token: $TOKEN" "$SITE/backup")
+          FILE=$(echo "$RESULT" | python3 -c 'import sys, json; print(json.load(sys.stdin)["file"])')
+          echo "$RESULT" > server.json
+          case "$FILE" in portal-*.sqlite) ;; *) echo "Unerwarteter Dateiname"; exit 1 ;; esac
+          mkdir backup
+          scp -i ~/.ssh/id_deploy "$SSH_USER@$SSH_HOST:$DEPLOY_PATH/data/backups/$FILE" "backup/$FILE"
+          echo "FILE=$FILE" >> "$GITHUB_ENV"
+      - name: Kopie prüfen
+        run: |
+          python3 - <<'PY'
+          import json, os, sqlite3, sys
+          path = os.path.join('backup', os.environ['FILE'])
+          db = sqlite3.connect(path)
+          check = db.execute('PRAGMA integrity_check').fetchone()[0]
+          got = {t: db.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0] for t in ('galleries', 'files', 'votes')}
+          want = json.load(open('server.json'))['counts']
+          print('Prüfung:', check, '| Inhalt:', got, '| Größe:', os.path.getsize(path), 'Bytes')
+          if check != 'ok' or got != want:
+              sys.exit('Sicherung ist beschädigt oder unvollständig')
+          PY
+          gzip "backup/$FILE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.FILE }}
+          path: backup/
+          retention-days: 90
+          if-no-files-found: error

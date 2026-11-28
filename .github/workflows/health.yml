@@ -1,0 +1,22 @@
+name: Überwachung
+# Prüft alle drei Stunden, ob das Portal antwortet. Schlägt der Lauf fehl, verschickt GitHub eine E-Mail.
+on:
+  schedule:
+    - cron: '23 */3 * * *'
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Portal erreichbar?
+        run: |
+          for attempt in 1 2 3; do
+            if OUT=$(curl -fsS --max-time 30 https://clients.arne-mueseler.com/health); then
+              echo "$OUT"
+              echo "$OUT" | grep -q '"ok":true' && exit 0
+            fi
+            echo "Versuch $attempt fehlgeschlagen"
+            sleep 60
+          done
+          echo "Das Portal antwortet nicht oder meldet einen Fehler."
+          exit 1

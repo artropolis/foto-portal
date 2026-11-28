@@ -1,7 +1,7 @@
 <?php $pageTitle = 'Kunden'; require __DIR__ . '/_head.php'; ?>
 <body>
 <header class="bar">
-  <span class="brand"><?= e(SITE_NAME) ?></span>
+  <img class="logo" src="/assets/logo.png" width="36" height="36" alt="<?= e(SITE_NAME) ?>">
   <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="<?= e(csrf()) ?>"><button class="btn ghost">Abmelden</button></form>
 </header>
 <main class="wrap">

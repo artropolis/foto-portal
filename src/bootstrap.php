@@ -27,6 +27,12 @@ if (!is_file(DATA_DIR . '/.htaccess')) {
     @file_put_contents(DATA_DIR . '/.htaccess', "Require all denied\n");
 }
 
+if (!is_file(DATA_DIR . '/backup_token')) {
+    // Schlüssel für die automatische Sicherung; nur über SSH lesbar.
+    @file_put_contents(DATA_DIR . '/backup_token', bin2hex(random_bytes(24)));
+    @chmod(DATA_DIR . '/backup_token', 0600);
+}
+
 require __DIR__ . '/Db.php';
 require __DIR__ . '/Raw.php';
 require __DIR__ . '/Preview.php';

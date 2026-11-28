@@ -1,6 +1,6 @@
 <?php $pageTitle = $c['name']; require __DIR__ . '/_head.php'; ?>
 <body class="client">
-<header class="bar"><span class="brand"><?= e(SITE_NAME) ?></span></header>
+<header class="bar"><img class="logo" src="/assets/logo.png" width="36" height="36" alt="<?= e(SITE_NAME) ?>"></header>
 <main class="wrap">
   <h1><?= e($c['name']) ?></h1>
   <?php if (!$galleries): ?><p class="muted">Hier liegen noch keine Galerien.</p><?php endif ?>

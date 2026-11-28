@@ -12,8 +12,8 @@ foreach ($files as $f) {
 ?>
 <body class="client">
 <header class="bar">
-  <?php if ($client): ?><a class="brand" href="/c/<?= e($client['slug']) ?>">← <?= e($client['name']) ?></a>
-  <?php else: ?><span class="brand"><?= e(SITE_NAME) ?></span><?php endif ?>
+  <?php if ($client): ?><img class="logo" src="/assets/logo.png" width="36" height="36" alt="<?= e(SITE_NAME) ?>"><a class="brand grow" href="/c/<?= e($client['slug']) ?>">← <?= e($client['name']) ?></a>
+  <?php else: ?><img class="logo" src="/assets/logo.png" width="36" height="36" alt="<?= e(SITE_NAME) ?>"><?php endif ?>
   <span class="muted"><span id="who"></span><?= count($files) ?> Dateien</span>
 </header>
 <main class="wrap wide">

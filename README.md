@@ -17,7 +17,15 @@ Kundengalerien für clients.arne-mueseler.com. PHP 8 und SQLite, keine weiteren 
 
 Vorhanden: Kundenordner mit Personen, Favoriten und Sperren je Person, ZIP-Sammeldownload mit Auswahl, Galerien anlegen, Hochladen in Teilstücken mit Fortsetzen, Vorschau für JPG, PNG, CR2, CR3, DNG, Passwortschutz, Großansicht, Einzeldownload, Sichern am Handy.
 
-Offen: Kommentare, Wasserzeichen, RAW und JPG gleichen Namens zusammenlegen, Sicherung und Überwachung.
+Offen: Kommentare, Wasserzeichen, RAW und JPG gleichen Namens zusammenlegen.
+
+## Sicherung und Überwachung
+
+- `Sicherung` (täglich): erzeugt auf dem Server eine in sich stimmige Kopie der Datenbank, holt sie ab, prüft sie und legt sie 90 Tage als Artefakt des Laufs ab. Auf dem Server bleiben die letzten 14 Kopien in `data/backups/`.
+- `Überwachung` (alle drei Stunden): ruft `/health` auf. Ein roter Lauf heißt: Portal nicht erreichbar, Datenbank beschädigt oder Speicher nicht beschreibbar.
+- Nicht gesichert werden die Originaldateien und Vorschaubilder.
+
+Wiederherstellen: Artefakt des gewünschten Tages unter Actions → Sicherung herunterladen, entpacken und als `data/portal.sqlite` auf den Server legen. Vorher die Dateien `portal.sqlite-wal` und `portal.sqlite-shm` dort löschen.
 
 ## Lokal testen
 

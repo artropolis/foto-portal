@@ -13,6 +13,37 @@ if (PHP_SAPI === 'cli-server' && $path !== '/' && is_file(__DIR__ . $path)) {
     return false;
 }
 
+// ---------- Überwachung und Sicherung ----------
+
+if ($path === '/health') {
+    $checks = ['db' => false, 'storage' => false];
+    try {
+        $checks['db'] = Db::pdo()->query('PRAGMA quick_check')->fetchColumn() === 'ok';
+    } catch (Throwable $e) {
+    }
+    $probe = DATA_DIR . '/tmp/health_' . bin2hex(random_bytes(4));
+    $checks['storage'] = @file_put_contents($probe, 'x') === 1 && @unlink($probe)
+        && is_dir(DATA_DIR . '/originals') && is_dir(DATA_DIR . '/previews');
+    $ok = !in_array(false, $checks, true);
+    http_response_code($ok ? 200 : 503);
+    header('Cache-Control: no-store');
+    json_out(['ok' => $ok] + $checks);
+}
+
+if ($path === '/backup') {
+    $token = (string) @file_get_contents(DATA_DIR . '/backup_token');
+    $given = (string) ($_SERVER['HTTP_X_BACKUP_TOKEN'] ?? '');
+    if (!$isPost || strlen($token) < 32 || !hash_equals($token, $given)) {
+        http_response_code(404);
+        exit;
+    }
+    json_out(['file' => Db::backup(), 'counts' => [
+        'galleries' => (int) Db::one('SELECT COUNT(*) AS n FROM galleries')['n'],
+        'files' => (int) Db::one('SELECT COUNT(*) AS n FROM files')['n'],
+        'votes' => (int) Db::one('SELECT COUNT(*) AS n FROM votes')['n'],
+    ]]);
+}
+
 $hasAdmin = Db::setting('admin_hash') !== null;
 
 // ---------- Öffentliche Seiten ----------

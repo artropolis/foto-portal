@@ -112,6 +112,37 @@ final class Db
         }
     }
 
+    /** Schreibt eine in sich stimmige Kopie der Datenbank, auch während jemand gerade abstimmt. */
+    public static function backup(int $keep = 14): string
+    {
+        $dir = DATA_DIR . '/backups';
+        if (!is_dir($dir)) {
+            mkdir($dir, 0750, true);
+        }
+        $name = 'portal-' . date('Ymd-His') . '.sqlite';
+        $target = $dir . '/' . $name;
+        $pdo = self::pdo();
+        try {
+            $pdo->exec('VACUUM INTO ' . $pdo->quote($target));
+        } catch (Throwable $e) {
+            // Ältere SQLite-Version: Schreibsperre setzen und Datei kopieren.
+            @unlink($target);
+            $pdo->exec('PRAGMA wal_checkpoint(TRUNCATE)');
+            $pdo->exec('BEGIN IMMEDIATE');
+            $ok = copy(DATA_DIR . '/portal.sqlite', $target);
+            $pdo->exec('COMMIT');
+            if (!$ok) {
+                throw new RuntimeException('Sicherung fehlgeschlagen');
+            }
+        }
+        $old = glob($dir . '/portal-*.sqlite') ?: [];
+        sort($old);
+        foreach (array_slice($old, 0, max(0, count($old) - $keep)) as $f) {
+            @unlink($f);
+        }
+        return $name;
+    }
+
     public static function all(string $sql, array $p = []): array
     {
         $st = self::pdo()->prepare($sql);
