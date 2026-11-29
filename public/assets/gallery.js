@@ -384,7 +384,10 @@
       if (it.w) video.poster = '/f/' + it.t + '/' + LARGE; else video.removeAttribute('poster');
       video.src = '/f/' + it.t + '/v';
       $('lb-note').textContent = '';
-    } else if (it.w) { img.hidden = false; img.src = '/f/' + it.t + '/' + LARGE; } else { img.hidden = true; img.removeAttribute('src'); }
+    } else if (it.w) {
+      img.hidden = false;
+      showLarge(it);
+    } else { img.hidden = true; img.removeAttribute('src'); }
     var dl = $('lb-dl'), save = $('lb-save');
     dl.hidden = !FP.download;
     dl.href = '/f/' + it.t + '/orig';
@@ -402,8 +405,12 @@
     lb.hidden = false;
     document.body.style.overflow = 'hidden';
     history.replaceState(null, '', '#' + (i + 1));
-    var nx = items[i + 1];
-    if (nx && nx.w) { new Image().src = '/f/' + nx.t + '/' + LARGE; }
+    // Nachbarn vorladen, damit schnelles Wischen ohne Wartezeit geht.
+    [1, 2, -1].forEach(function (d) {
+      var j = i + d;
+      while (j >= 0 && j < items.length && !visible(j)) j += d > 0 ? 1 : -1;
+      preload(items[j]);
+    });
   }
   function stopVideo() {
     if (!video.hidden) { video.pause(); video.removeAttribute('src'); video.load(); }
@@ -413,6 +420,29 @@
     if (!video.hidden && video.getAttribute('src')) {
       $('lb-note').textContent = 'Dieses Video kann der Browser nicht abspielen' + (FP.download ? '. Bitte über „Download“ laden.' : '.');
     }
+  });
+  // Großes Bild laden; bis es da ist, steht sofort die schon geladene Kachel im Bild.
+  var loaded = {}, pending = {};
+  function preload(it) {
+    if (!it || !it.w || it.k === 'video' || loaded[it.t] || pending[it.t]) return;
+    var p = new Image();
+    pending[it.t] = p;
+    p.onload = function () { loaded[it.t] = true; delete pending[it.t]; if (items[current] === it) img.src = p.src; };
+    p.onerror = function () { delete pending[it.t]; };
+    p.src = '/f/' + it.t + '/' + LARGE;
+  }
+  function showLarge(it) {
+    var url = '/f/' + it.t + '/' + LARGE;
+    img.style.transition = 'none';
+    img.style.transform = '';
+    if (loaded[it.t]) { img.src = url; return; }
+    img.src = '/f/' + it.t + '/' + THUMB;
+    img.style.width = '100%';
+    img.style.height = '100%';
+    preload(it);
+  }
+  img.addEventListener('load', function () {
+    if (img.src.slice(-LARGE.length - 1) === '/' + LARGE) { img.style.width = ''; img.style.height = ''; }
   });
   function close() {
     stopVideo();
@@ -484,17 +514,42 @@
     if (voting && (e.key === 'f' || e.key === 'F')) vote(current, 'fav');
     if (voting && (e.key === 'x' || e.key === 'X')) vote(current, 'block');
   });
-  var sx = null, sy = null;
+  // Wischen: Das Bild folgt dem Finger und gleitet beim Loslassen weiter oder zurück.
+  var sx = null, sy = null, st = 0, dragging = false, stage = lb.querySelector('.lb-stage');
+  function inPanel(e) { return e.target.closest && e.target.closest('.lb-panel, .lb-top, video'); }
   lb.addEventListener('touchstart', function (e) {
-    if (e.touches.length === 1) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; } else { sx = null; }
+    if (e.touches.length !== 1 || inPanel(e)) { sx = null; return; }
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); dragging = false;
+    img.style.transition = 'none';
+  }, { passive: true });
+  lb.addEventListener('touchmove', function (e) {
+    if (sx === null || e.touches.length !== 1) { sx = null; img.style.transform = ''; return; }
+    var dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
+    if (!dragging && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) dragging = true;
+    if (dragging) img.style.transform = 'translateX(' + dx + 'px)';
   }, { passive: true });
   lb.addEventListener('touchend', function (e) {
     if (sx === null) return;
     var dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+    var fast = Date.now() - st < 250;
     sx = null;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
-    else if (dy > 90 && Math.abs(dy) > Math.abs(dx) * 1.5) close();
+    if (dragging && (Math.abs(dx) > 70 || (fast && Math.abs(dx) > 25))) {
+      var dir = dx < 0 ? 1 : -1, target = current + dir;
+      while (target >= 0 && target < items.length && !visible(target)) target += dir;
+      if (target < 0 || target >= items.length) { snap(); return; }
+      img.style.transition = 'transform .12s ease-out';
+      img.style.transform = 'translateX(' + (dir > 0 ? -1 : 1) * stage.clientWidth + 'px)';
+      setTimeout(function () { open(target); }, 110);
+    } else if (!dragging && dy > 90 && Math.abs(dy) > Math.abs(dx) * 1.5) {
+      close();
+    } else {
+      snap();
+    }
   }, { passive: true });
+  function snap() {
+    img.style.transition = 'transform .15s ease-out';
+    img.style.transform = '';
+  }
   if (!FP.download) {
     document.addEventListener('contextmenu', function (e) { if (e.target.tagName === 'IMG') e.preventDefault(); });
   }

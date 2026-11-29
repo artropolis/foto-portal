@@ -20,7 +20,7 @@ foreach ($files as $f) {
     $items[] = $item;
 }
 ?>
-<body class="client">
+<body class="client<?= $mayDownload ? '' : ' nodl' ?>">
 <header class="bar">
   <?php if ($client): ?><?= logo(false, $client) ?><a class="brand grow" href="/c/<?= e($client['slug']) ?>">← <?= e($client['name']) ?></a>
   <?php else: ?><?= logo(false, $client) ?><?php endif ?>
@@ -111,6 +111,6 @@ window.FP = {
   thumb: <?= json_encode($marked ? 'tw' : 't') ?>
 };
 </script>
-<script src="/assets/gallery.js?v=7"></script>
+<script src="/assets/gallery.js?v=8"></script>
 </body>
 </html>

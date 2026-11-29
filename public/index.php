@@ -233,10 +233,10 @@ if (preg_match('#^/f/([a-z0-9]{16})/(t|tw|l|w|v|orig|share)$#', $path, $m)) {
     }
     if ($variant === 'w' || ($variant === 'l' && $marked)) {
         session_write_close();
-        send_file(Preview::watermarked($f), 'image/jpeg', null, $variant === 'w');
+        send_file(Preview::watermarked($f), 'image/jpeg', null, $variant === 'w', $base . '.jpg');
     }
     if ($variant === 'l') {
-        send_file(Preview::path($f, 'l'), 'image/jpeg', null, true);
+        send_file(Preview::path($f, 'l'), 'image/jpeg', null, true, $base . '.jpg');
     }
     if (!$mayDownload) {
         http_response_code(403);

@@ -74,6 +74,7 @@ label.check{display:flex;gap:10px;align-items:center;color:var(--text)}
 .grid a{position:relative;display:block;background:#181818;overflow:hidden;border-radius:3px;cursor:zoom-in;text-decoration:none}
 .grid a i{display:block}
 .grid img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;-webkit-user-drag:none;-webkit-touch-callout:none}
+
 .grid .ph{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:10px;color:var(--muted);font-size:.8rem;word-break:break-all}
 .lb{position:fixed;inset:0;background:#000;z-index:20;display:grid;grid-template-rows:auto 1fr;grid-template-columns:auto 1fr auto}
 .lb[hidden]{display:none}
@@ -81,7 +82,10 @@ label.check{display:flex;gap:10px;align-items:center;color:var(--text)}
 .lb-top>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lb-actions{display:flex;gap:8px;flex:none}
 .lb-stage{grid-column:2;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;min-width:0;padding-bottom:env(safe-area-inset-bottom)}
-.lb-stage img{max-width:100%;max-height:100%;object-fit:contain;min-height:0;-webkit-touch-callout:none;user-select:none}
+.lb-stage img{max-width:100%;max-height:100%;object-fit:contain;min-height:0;user-select:none;will-change:transform}
+.nodl .lb-stage img{-webkit-touch-callout:none}
+.lb-stage{overflow:hidden;touch-action:pan-y pinch-zoom}
+
 .lb-nav{background:none;border:0;color:#fff;font-size:2.4rem;padding:0 14px;cursor:pointer;opacity:.6}
 .lb-nav:hover{opacity:1}
 @media (max-width:700px){

@@ -100,7 +100,7 @@ function gallery_unlocked(array $g): bool
 }
 
 /** Datei ausliefern, mit Unterstützung für fortgesetzte Downloads. */
-function send_file(string $path, string $mime, ?string $downloadName, bool $cacheable): never
+function send_file(string $path, string $mime, ?string $downloadName, bool $cacheable, ?string $inlineName = null): never
 {
     if (!is_file($path)) {
         http_response_code(404);
@@ -116,6 +116,11 @@ function send_file(string $path, string $mime, ?string $downloadName, bool $cach
     header('X-Content-Type-Options: nosniff');
     header('Accept-Ranges: bytes');
     header('Cache-Control: ' . ($cacheable ? 'private, max-age=31536000, immutable' : 'private, no-cache'));
+    if ($inlineName !== null) {
+        // Name für „Bild sichern“ nach langem Druck aufs Foto.
+        header("Content-Disposition: inline; filename=\"" . str_replace(['"', '\\'], '_', $inlineName)
+            . "\"; filename*=UTF-8''" . rawurlencode($inlineName));
+    }
     if ($downloadName !== null) {
         header("Content-Disposition: attachment; filename=\"" . str_replace(['"', '\\'], '_', $downloadName)
             . "\"; filename*=UTF-8''" . rawurlencode($downloadName));
