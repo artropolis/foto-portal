@@ -12,5 +12,5 @@
 <link rel="icon" type="image/png" href="/assets/icon-32.png">
 <link rel="apple-touch-icon" href="/assets/icon-180.png">
 <link rel="preload" href="/assets/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/app.css?v=25">
+<link rel="stylesheet" href="/assets/app.css?v=28">
 </head>

@@ -256,7 +256,7 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join|/comment|/who|
                 $f['crc'] = file_crc($p);
                 Db::run('UPDATE files SET crc = ? WHERE id = ?', [$f['crc'], $f['id']]);
             }
-            $entries[] = ['name' => $f['name'], 'path' => $p, 'size' => filesize($p), 'crc' => (int) $f['crc'], 'time' => (int) $f['created_at']];
+            $entries[] = ['id' => (int) $f['id'], 'name' => $f['name'], 'path' => $p, 'size' => filesize($p), 'crc' => (int) $f['crc'], 'time' => (int) $f['created_at']];
         }
         if (!$entries) {
             fail(404, 'Keine Dateien für den Download gefunden.');
@@ -270,7 +270,7 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join|/comment|/who|
         header('X-Accel-Buffering: no');
         $zipBytes = array_sum(array_column($entries, 'size'));
         log_event('zip', $g, $client, null, ($want ? 'Auswahl: ' : 'Alle: ') . count($entries) . ' Dateien, ' . human_size((int) $zipBytes)
-            . ($withRaw ? ', mit RAW' : '') . ($want && count($want) <= 60 ? ' (' . implode(', ', array_column($entries, 'name')) . ')' : ''));
+            . ($withRaw ? ', mit RAW' : ''), null, array_column($entries, 'id'));
         Zip::stream($entries);
         exit;
     }
@@ -529,6 +529,9 @@ if ($path === '/admin/log' || $path === '/admin/log.csv') {
     $cid = (int) ($_GET['c'] ?? 0);
     $who = trim((string) ($_GET['p'] ?? ''));
     $kind = (string) ($_GET['k'] ?? '');
+    $fid = (int) ($_GET['f'] ?? 0);
+    $where[] = 'a.person_name IS NOT NULL';
+    if ($fid) { $where[] = "(a.file_id = ? OR (',' || COALESCE(a.files, '') || ',') LIKE ?)"; $params[] = $fid; $params[] = '%,' . $fid . ',%'; }
     if ($gid) { $where[] = 'a.gallery_id = ?'; $params[] = $gid; }
     if ($cid) { $where[] = 'a.client_id = ?'; $params[] = $cid; }
     if ($who !== '') { $where[] = 'a.person_name = ?'; $params[] = $who; }
@@ -536,8 +539,9 @@ if ($path === '/admin/log' || $path === '/admin/log.csv') {
     elseif ($kind === 'vote') { $where[] = 'a.kind IN ("fav", "unfav", "block", "unblock", "comment")'; }
     elseif ($kind === 'view') { $where[] = 'a.kind IN ("view", "client_view", "unlock", "unlock_fail", "name", "name_new", "play")'; }
     $w = implode(' AND ', $where);
-    $sql = 'SELECT a.*, g.title AS gallery, c.name AS client FROM activity a
-        LEFT JOIN galleries g ON g.id = a.gallery_id LEFT JOIN clients c ON c.id = a.client_id WHERE ' . $w . ' ORDER BY a.at DESC, a.id DESC';
+    $sql = 'SELECT a.*, g.title AS gallery, c.name AS client, f.token AS file_token, f.w AS file_w FROM activity a
+        LEFT JOIN galleries g ON g.id = a.gallery_id LEFT JOIN clients c ON c.id = a.client_id
+        LEFT JOIN files f ON f.id = a.file_id WHERE ' . $w . ' ORDER BY a.at DESC, a.id DESC';
     if ($path === '/admin/log.csv') {
         header('Content-Type: text/csv; charset=utf-8');
         header('Content-Disposition: attachment; filename="protokoll-' . date('Y-m-d') . '.csv"');
@@ -552,6 +556,18 @@ if ($path === '/admin/log' || $path === '/admin/log.csv') {
     }
     $page = max(1, (int) ($_GET['s'] ?? 1));
     $rows = Db::all($sql . ' LIMIT 201 OFFSET ' . (($page - 1) * 200), $params);
+    // Vorschaubilder für die Dateien in ZIP-Downloads auf einen Schlag holen.
+    $zipIds = [];
+    foreach ($rows as $r) {
+        foreach (array_filter(explode(',', (string) $r['files'])) as $id) { $zipIds[(int) $id] = true; }
+    }
+    $thumbs = [];
+    if ($zipIds) {
+        foreach (array_chunk(array_keys($zipIds), 500) as $chunk) {
+            foreach (Db::all('SELECT id, token, name, w FROM files WHERE id IN (' . implode(',', $chunk) . ')') as $t) { $thumbs[(int) $t['id']] = $t; }
+        }
+    }
+    $fileRow = $fid ? Db::one('SELECT f.*, g.title AS gallery FROM files f JOIN galleries g ON g.id = f.gallery_id WHERE f.id = ?', [$fid]) : null;
     $summary = Db::all('SELECT COALESCE(a.person_name, "ohne Namen") AS name, MAX(a.person_id IS NOT NULL) AS voter,
         SUM(a.kind IN ("view", "client_view")) AS views, SUM(a.kind IN ("download", "save")) AS files,
         SUM(a.kind = "zip") AS zips, SUM(a.kind = "fav") - SUM(a.kind = "unfav") AS favs,
@@ -561,7 +577,8 @@ if ($path === '/admin/log' || $path === '/admin/log.csv') {
     render('admin_log', ['rows' => $rows, 'summary' => $summary, 'page' => $page, 'gid' => $gid, 'cid' => $cid, 'who' => $who, 'kind' => $kind,
         'galleryRow' => $gid ? Db::one('SELECT * FROM galleries WHERE id = ?', [$gid]) : null,
         'clientRow' => $cid ? Db::one('SELECT * FROM clients WHERE id = ?', [$cid]) : null,
-        'clients' => Db::all('SELECT id, name FROM clients ORDER BY name COLLATE NOCASE')]);
+        'clients' => Db::all('SELECT id, name FROM clients ORDER BY name COLLATE NOCASE'),
+        'thumbs' => $thumbs, 'fid' => $fid, 'fileRow' => $fileRow]);
     exit;
 }
 

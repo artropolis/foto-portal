@@ -1,11 +1,15 @@
 <?php
 $pageTitle = 'Protokoll';
 require __DIR__ . '/_head.php';
-$q = function (array $over) use ($gid, $cid, $who, $kind) {
-    $p = array_filter(array_merge(['g' => $gid ?: null, 'c' => $cid ?: null, 'p' => $who ?: null, 'k' => $kind ?: null], $over), fn($v) => $v !== null && $v !== '');
+$q = function (array $over) use ($gid, $cid, $who, $kind, $fid) {
+    $p = array_filter(array_merge(['g' => $gid ?: null, 'c' => $cid ?: null, 'p' => $who ?: null, 'k' => $kind ?: null, 'f' => $fid ?: null], $over), fn($v) => $v !== null && $v !== '');
     return $p ? '?' . http_build_query($p) : '';
 };
-$scope = $galleryRow ? $galleryRow['title'] : ($clientRow ? $clientRow['name'] : 'Alle Kunden');
+$scope = $fileRow ? $fileRow['name'] : ($galleryRow ? $galleryRow['title'] : ($clientRow ? $clientRow['name'] : 'Alle Kunden'));
+$fileLink = fn($id) => '/admin/log' . $q(['f' => $id, 'p' => null, 'k' => null, 's' => null]);
+$thumb = function ($token, $id, $name, $size = 'sm') use ($fileLink) {
+    return '<a class="lthumb ' . $size . '" href="' . e($fileLink($id)) . '" title="' . e($name) . ': wer hat dieses Foto genutzt?"><img src="/f/' . e($token) . '/t" alt="" loading="lazy"></a>';
+};
 ?>
 <body>
 <header class="bar">
@@ -15,6 +19,13 @@ $scope = $galleryRow ? $galleryRow['title'] : ($clientRow ? $clientRow['name'] :
 </header>
 <main class="wrap wide-log">
   <h1>Protokoll: <?= e($scope) ?></h1>
+  <?php if ($fileRow): ?>
+  <div class="lfile">
+    <?php if ($fileRow['w']): ?><a href="/f/<?= e($fileRow['token']) ?>/l" target="_blank" rel="noopener"><img src="/f/<?= e($fileRow['token']) ?>/t" alt=""></a><?php endif ?>
+    <div><b><?= e($fileRow['name']) ?></b><br><span class="muted">aus „<?= e($fileRow['gallery']) ?>“</span><br>
+      <a class="linkbtn" href="/admin/log<?= e($q(['f' => null, 's' => null])) ?>">Alle Dateien zeigen</a></div>
+  </div>
+  <?php endif ?>
   <p class="muted">Wer wann was angesehen, markiert, kommentiert oder heruntergeladen hat. Deine eigenen Aufrufe als angemeldeter Fotograf stehen nicht drin. Einträge werden nach <?= LOG_DAYS ?> Tagen gelöscht.</p>
 
   <div class="filters h">
@@ -61,7 +72,23 @@ $scope = $galleryRow ? $galleryRow['title'] : ($clientRow ? $clientRow['name'] :
       <tr class="k-<?= e($r['kind']) ?>">
         <td class="t"><?= date('H:i', (int) $r['at']) ?></td>
         <td><?= $r['person_name'] !== null ? '<a href="/admin/log' . e($q(['p' => $r['person_name'], 's' => null])) . '">' . e($r['person_name']) . '</a>' : '<span class="muted">ohne Namen</span>' ?></td>
-        <td><b><?= e(LOG_KINDS[$r['kind']] ?? $r['kind']) ?></b><?= $r['file_name'] ? ' ' . e($r['file_name']) : '' ?><?= $r['detail'] !== '' && $r['detail'] !== null ? '<div class="muted d">' . e($r['detail']) . '</div>' : '' ?></td>
+        <td class="act"><div class="actw">
+          <?php if ($r['file_id'] && $r['file_token'] && $r['file_w']): ?><?= $thumb($r['file_token'], $r['file_id'], $r['file_name']) ?><?php endif ?>
+          <div>
+            <b><?= e(LOG_KINDS[$r['kind']] ?? $r['kind']) ?></b>
+            <?php if ($r['file_name']): ?><?= $r['file_id'] ? '<a href="' . e($fileLink($r['file_id'])) . '">' . e($r['file_name']) . '</a>' : e($r['file_name']) ?><?php endif ?>
+            <?= $r['detail'] !== '' && $r['detail'] !== null ? '<div class="muted d">' . e($r['detail']) . '</div>' : '' ?>
+            <?php $ids = array_filter(explode(',', (string) $r['files'])); if ($ids): $shown = 0; ?>
+            <details class="zipfiles"><summary><?= count($ids) ?> Dateien anzeigen</summary>
+              <div class="zipgrid">
+              <?php foreach ($ids as $id): $t = $thumbs[(int) $id] ?? null; if (!$t) { continue; } ?>
+                <a href="<?= e($fileLink($t['id'])) ?>" title="<?= e($t['name']) ?>"><?php if ($t['w']): ?><img src="/f/<?= e($t['token']) ?>/t" alt="" loading="lazy"><?php endif ?><span><?= e($t['name']) ?></span></a>
+              <?php endforeach ?>
+              </div>
+            </details>
+            <?php endif ?>
+          </div>
+        </div></td>
         <td><?php if ($r['gallery_id']): ?><a href="/admin/log<?= e($q(['g' => $r['gallery_id'], 'c' => null, 's' => null])) ?>"><?= e((string) $r['gallery']) ?></a><?php else: ?><?= e((string) $r['client']) ?><?php endif ?></td>
         <td class="muted"><?= e((string) $r['device_label']) ?> <span title="Gerätekennung">#<?= e(substr((string) $r['device'], 0, 4)) ?></span></td>
       </tr>

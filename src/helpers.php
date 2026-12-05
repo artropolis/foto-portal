@@ -492,7 +492,7 @@ function current_person(?array $client): ?array
  * Eintrag ins Protokoll. Was du selbst angemeldet tust, wird nicht protokolliert.
  * Fehler beim Protokollieren dürfen nie den eigentlichen Vorgang stören.
  */
-function log_event(string $kind, ?array $g, ?array $client = null, ?array $file = null, string $detail = '', ?array $person = null): void
+function log_event(string $kind, ?array $g, ?array $client = null, ?array $file = null, string $detail = '', ?array $person = null, array $fileIds = []): void
 {
     if (is_admin()) {
         return;
@@ -501,10 +501,11 @@ function log_event(string $kind, ?array $g, ?array $client = null, ?array $file 
         $client ??= ($g && $g['client_id']) ? Db::one('SELECT * FROM clients WHERE id = ?', [$g['client_id']]) : null;
         $person ??= current_person($client);
         $name = $person['name'] ?? (current_guest() ?: null);
-        Db::run('INSERT INTO activity (at, client_id, gallery_id, file_id, person_id, person_name, file_name, device, device_label, kind, detail)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
+        Db::run('INSERT INTO activity (at, client_id, gallery_id, file_id, person_id, person_name, file_name, device, device_label, kind, detail, files)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
             time(), $client['id'] ?? null, $g['id'] ?? null, $file['id'] ?? null, $person['id'] ?? null, $name,
             $file['name'] ?? null, device_id(), device_label(), $kind, mb_substr($detail, 0, 500),
+            $fileIds ? implode(',', array_map('intval', $fileIds)) : null,
         ]);
     } catch (Throwable $e) {
         error_log('Protokoll: ' . $e->getMessage());
@@ -527,6 +528,8 @@ function log_view(string $kind, ?array $g, ?array $client): void
 function purge_old_log(): void
 {
     Db::run('DELETE FROM activity WHERE at < ?', [time() - LOG_DAYS * 86400]);
+    // Wer nach einem Tag noch keinen Namen angegeben hat, bleibt nicht im Protokoll.
+    Db::run('DELETE FROM activity WHERE person_name IS NULL AND at < ?', [time() - 86400]);
 }
 
 const LOG_KINDS = [

@@ -185,6 +185,10 @@ final class Db
             // Unter „Jemand anderes“ selbst eingetragene Personen: stimmen mit ab, stehen aber nicht in der Namensliste.
             $pdo->exec('ALTER TABLE people ADD COLUMN extra INTEGER NOT NULL DEFAULT 0; PRAGMA user_version = 11;');
         }
+        if ($version < 12) {
+            // Dateien eines ZIP-Downloads mitschreiben; Einträge ohne Namen entfernen.
+            $pdo->exec('ALTER TABLE activity ADD COLUMN files TEXT; DELETE FROM activity WHERE person_name IS NULL; PRAGMA user_version = 12;');
+        }
     }
 
     /** Schreibt eine in sich stimmige Kopie der Datenbank, auch während jemand gerade abstimmt. */
