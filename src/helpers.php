@@ -584,3 +584,70 @@ function backfill_name(string $name, ?int $personId): void
     Db::run('UPDATE activity SET person_name = ?, person_id = ? WHERE device = ? AND person_name IS NULL AND at > ?',
         [$name, $personId, device_id(), time() - 86400]);
 }
+
+/** Datenschutzerklärung: eigener Text aus den Einstellungen, sonst eine Vorlage, die beschreibt, was das Portal tatsächlich speichert. */
+function privacy_text(): string
+{
+    $own = trim((string) Db::setting('privacy_text'));
+    if ($own !== '') {
+        return $own;
+    }
+    $contact = trim((string) Db::setting('contact')) ?: SITE_NAME;
+    return <<<TXT
+## Wer verantwortlich ist
+
+{$contact}
+
+## Wofür dieses Portal da ist
+
+Über dieses Portal bekommen Kundinnen und Kunden Fotos zur Ansicht, Abstimmung und zum Download. Die Galerien sind nicht öffentlich auffindbar und nur über einen persönlichen Link erreichbar.
+
+## Welche Daten gespeichert werden
+
+Name: Vor dem Ansehen fragt das Portal nach deinem Namen. Er wird zusammen mit deinen Favoriten, Sperren und Kommentaren gespeichert und ist für alle sichtbar, die Zugang zur selben Galerie haben.
+
+Protokoll: Gespeichert wird, wann du eine Galerie geöffnet, ein Foto markiert, kommentiert oder heruntergeladen hast, zusammen mit deinem Namen, einer zufälligen Gerätekennung und einer groben Angabe zum Gerät (etwa „iPhone Safari“). IP-Adressen werden dabei nicht gespeichert. Der Zweck ist, nachvollziehen zu können, wer welche Fotos ausgewählt, gesperrt oder genutzt hat.
+
+Cookies: Das Portal setzt nur technisch notwendige Cookies, die nicht für Werbung oder Statistik verwendet werden: eines für die Sitzung, eines mit der zufälligen Gerätekennung und eines mit deinem gewählten Namen, damit du nicht jedes Mal neu gefragt wirst. Dein Browser merkt sich den Namen zusätzlich im lokalen Speicher.
+
+Server-Protokolle: Der Webhoster speichert beim Aufruf technische Zugriffsdaten wie IP-Adresse und Zeitpunkt in eigenen Protokolldateien, um den Betrieb und die Sicherheit des Servers zu gewährleisten.
+
+## Rechtsgrundlage
+
+Die Verarbeitung dient der Erfüllung des Auftrags und dem berechtigten Interesse, die Nutzung der Fotos nachvollziehen zu können (Art. 6 Abs. 1 lit. b und f DSGVO).
+
+## Wie lange gespeichert wird
+
+Protokolleinträge werden nach einem Jahr automatisch gelöscht. Namen, Markierungen und Kommentare bleiben gespeichert, solange die Galerie besteht. Wird eine Galerie gelöscht, werden sie nach 30 Tagen im Papierkorb endgültig entfernt.
+
+## Wer Zugriff hat
+
+Die Daten liegen auf einem Server der ALL-INKL.COM – Neue Medien Münnich in Deutschland, der im Auftrag betrieben wird. Es werden keine Daten an andere Dienste weitergegeben, es gibt keine eingebundenen Inhalte von Drittanbietern, auch die Schrift liegt auf dem eigenen Server.
+
+## Deine Rechte
+
+Du kannst jederzeit Auskunft über deine gespeicherten Daten verlangen, ihre Berichtigung oder Löschung fordern, der Verarbeitung widersprechen oder sie einschränken lassen. Schreib dazu einfach an die oben genannte Adresse. Außerdem kannst du dich bei der österreichischen Datenschutzbehörde beschweren (www.dsb.gv.at).
+TXT;
+}
+
+/** Einfache Formatierung: Zeilen mit „## “ werden Überschriften, Leerzeilen trennen Absätze. */
+function render_rich_text(string $text): string
+{
+    $out = '';
+    foreach (preg_split('/\n\s*\n/', str_replace("\r", '', trim($text))) as $block) {
+        $block = trim($block);
+        if ($block === '') {
+            continue;
+        }
+        if (str_starts_with($block, '## ')) {
+            $lines = explode("\n", $block, 2);
+            $out .= '<h2>' . e(substr($lines[0], 3)) . '</h2>';
+            if (isset($lines[1]) && trim($lines[1]) !== '') {
+                $out .= '<p>' . rich(trim($lines[1])) . '</p>';
+            }
+        } else {
+            $out .= '<p>' . rich($block) . '</p>';
+        }
+    }
+    return $out;
+}

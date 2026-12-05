@@ -13,6 +13,11 @@ if (PHP_SAPI === 'cli-server' && $path !== '/' && is_file(__DIR__ . $path)) {
     return false;
 }
 
+if ($path === '/datenschutz') {
+    render('privacy', ['text' => privacy_text()]);
+    exit;
+}
+
 // ---------- Überwachung und Sicherung ----------
 
 if ($path === '/health') {
@@ -480,6 +485,10 @@ if ($path === '/admin/settings') {
         Db::setSetting('notice_default', mb_substr(trim((string) $_POST['notice_default']), 0, 4000));
         Db::setSetting('contact', mb_substr(trim((string) ($_POST['contact'] ?? '')), 0, 1000));
         $msg = 'Gespeichert.';
+    } elseif ($isPost && isset($_POST['privacy_text'])) {
+        $t = trim(str_replace("\r", '', (string) $_POST['privacy_text']));
+        Db::setSetting('privacy_text', !empty($_POST['privacy_reset']) ? '' : mb_substr($t, 0, 20000));
+        $msg = !empty($_POST['privacy_reset']) ? 'Die Datenschutzseite zeigt wieder die Vorlage.' : 'Gespeichert.';
     } elseif ($isPost && isset($_POST['email'])) {
         $email = trim((string) $_POST['email']);
         if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -507,7 +516,8 @@ if ($path === '/admin/settings') {
     }
     render('admin_settings', ['msg' => $msg, 'error' => $error, 'email' => (string) Db::setting('admin_email'),
         'notify' => Db::setting('notify_comments') === '1',
-        'noticeDefault' => (string) Db::setting('notice_default'), 'contact' => (string) Db::setting('contact')]);
+        'noticeDefault' => (string) Db::setting('notice_default'), 'contact' => (string) Db::setting('contact'),
+        'privacy' => privacy_text(), 'privacyOwn' => trim((string) Db::setting('privacy_text')) !== '']);
     exit;
 }
 

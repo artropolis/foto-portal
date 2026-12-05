@@ -26,6 +26,15 @@
     <button class="btn primary">Speichern</button>
   </form>
 
+  <h2 class="gap">Datenschutzseite</h2>
+  <p class="muted">Erscheint unter <a href="/datenschutz" target="_blank" rel="noopener">/datenschutz</a> und ist in der Fußzeile jeder Galerie verlinkt. <?= $privacyOwn ? 'Du verwendest einen eigenen Text.' : 'Gerade steht dort die Vorlage, die beschreibt, was das Portal speichert. Bitte prüfen lassen.' ?> Zeilen mit „## “ am Anfang werden Überschriften, eine Leerzeile beginnt einen neuen Absatz.</p>
+  <form method="post">
+    <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
+    <textarea name="privacy_text" rows="18"><?= e($privacy) ?></textarea>
+    <?php if ($privacyOwn): ?><label class="check"><input type="checkbox" name="privacy_reset" value="1"> Eigenen Text verwerfen und wieder die Vorlage verwenden</label><?php endif ?>
+    <button class="btn primary">Speichern</button>
+  </form>
+
   <h2 class="gap">Passwort ändern</h2>
   <form method="post">
     <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">

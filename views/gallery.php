@@ -109,7 +109,6 @@ $siblings = $client ? galleries_with_stats('g.client_id = ?', [$client['id']]) :
       <button class="btn primary">Weiter</button>
     </form>
     <p class="muted whois-note" id="whois-note"></p>
-    <p class="muted whois-privacy">Dein Name wird zusammen mit deinen Aufrufen, Downloads und Markierungen gespeichert, damit <?= e(SITE_NAME) ?> nachvollziehen kann, wer welche Fotos nutzt.</p>
     <button class="linkbtn" id="whois-cancel" hidden>Abbrechen</button>
   </div>
 </div>
