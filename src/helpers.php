@@ -31,7 +31,18 @@ function fail(int $code, string $msg): never
         header('Content-Type: application/json');
         echo json_encode(['error' => $msg]);
     } else {
-        render('message', ['title' => 'Hinweis', 'message' => $msg]);
+        // Nach einem abgeschickten Formular: zurück auf die Seite, der Hinweis erscheint dort als Fenster zum Wegklicken.
+        $ref = (string) ($_SERVER['HTTP_REFERER'] ?? '');
+        $refHost = parse_url($ref, PHP_URL_HOST) . (parse_url($ref, PHP_URL_PORT) ? ':' . parse_url($ref, PHP_URL_PORT) : '');
+        if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $ref !== '' && $refHost === ($_SERVER['HTTP_HOST'] ?? '')
+            && session_status() === PHP_SESSION_ACTIVE) {
+            $_SESSION['flash'] = $msg;
+            $back = (parse_url($ref, PHP_URL_PATH) ?: '/') . (parse_url($ref, PHP_URL_QUERY) ? '?' . parse_url($ref, PHP_URL_QUERY) : '');
+            http_response_code(303);
+            header('Location: ' . $back);
+            exit;
+        }
+        render('message', ['title' => 'Hinweis', 'message' => $msg, 'back' => true]);
     }
     exit;
 }
@@ -57,7 +68,18 @@ function render(string $view, array $vars = []): void
     header('X-Content-Type-Options: nosniff');
     header('Referrer-Policy: same-origin');
     header('X-Robots-Tag: noindex, nofollow');
+    ob_start();
     require dirname(__DIR__) . '/views/' . $view . '.php';
+    $html = (string) ob_get_clean();
+    if (!empty($_SESSION['flash'])) {
+        $msg = (string) $_SESSION['flash'];
+        unset($_SESSION['flash']);
+        $box = '<dialog class="flash" id="flash"><p>' . e($msg) . '</p><form method="dialog"><button class="btn primary" autofocus>OK</button></form>'
+            . '<form method="dialog" class="flash-x"><button aria-label="Schließen">✕</button></form></dialog>'
+            . '<script>(function(){var d=document.getElementById("flash");if(d.showModal){d.showModal();d.addEventListener("click",function(e){if(e.target===d)d.close();});}else{d.setAttribute("open","");}})();</script>';
+        $html = str_replace('</body>', $box . '</body>', $html);
+    }
+    echo $html;
 }
 
 function slugify(string $title): string

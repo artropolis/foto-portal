@@ -169,8 +169,7 @@ JPG, RAW, TIFF, Video<input type="file" id="pick" multiple hidden></label>
     </form>
     <form method="post" action="/admin/gallery/<?= (int) $g['id'] ?>/delete" class="danger">
       <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
-      <label>Galerie mit allen Dateien endgültig löschen. Zur Bestätigung den Titel eingeben:
-        <input type="text" name="confirm" autocomplete="off" required></label>
+      <label class="check"><input type="checkbox" name="confirm" value="1" required> Diese Galerie mit allen <?= count($files) ?> Dateien, Markierungen und Kommentaren endgültig löschen</label>
       <button class="btn warn">Galerie löschen</button>
     </form>
   </details>

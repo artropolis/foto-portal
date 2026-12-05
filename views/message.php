@@ -9,6 +9,8 @@
     <a class="btn primary" href="<?= e(HOMEPAGE) ?>"><?= e(homepage_label()) ?></a>
     <a class="btn" href="/admin"><?= is_admin() ? 'Zur Verwaltung' : 'Anmelden' ?></a>
   </div>
+  <?php elseif (!empty($back)): ?>
+  <p><button class="btn" type="button" onclick="history.length > 1 ? history.back() : location.assign('/')">Zurück</button></p>
   <?php else: ?>
   <p><a class="muted" href="<?= e(HOMEPAGE) ?>"><?= e(homepage_label()) ?></a></p>
   <?php endif ?>

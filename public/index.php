@@ -515,8 +515,8 @@ if (preg_match('#^/admin/gallery/(\d+)(/save|/delete|/uncomment)?$#', $path, $m)
         redirect('/admin/gallery/' . $g['id'] . '?saved=1');
     }
     if ($action === '/delete' && $isPost) {
-        if (($_POST['confirm'] ?? '') !== $g['title']) {
-            fail(400, 'Zum Löschen bitte den Galerietitel exakt eingeben.');
+        if (empty($_POST['confirm'])) {
+            fail(400, 'Bitte den Haken setzen, um die Galerie endgültig zu löschen.');
         }
         foreach (Db::all('SELECT * FROM files WHERE gallery_id = ?', [$g['id']]) as $f) {
             delete_file_row($f);

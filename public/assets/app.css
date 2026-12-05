@@ -121,7 +121,7 @@ label.check{display:flex;gap:10px;align-items:center;color:var(--text)}
 .main{padding:24px 26px 60px;min-width:0}
 .panel{background:var(--sunken);padding:18px 20px;margin-bottom:18px}
 .panel>.row:first-child{margin-top:0}
-.panel .btn,.panel input,.panel textarea{background:var(--bg)}
+.panel .btn:not(.primary):not(.on),.panel input,.panel textarea{background:var(--bg)}
 .notice{margin:0 0 22px;padding-bottom:16px;border-bottom:2px solid var(--text);max-width:900px;font-size:.98rem}
 .notice summary{cursor:pointer;color:var(--muted);margin-top:8px;font-size:.9rem;display:inline-block}
 .notice p{margin:8px 0 0;max-width:70ch}.notice a{color:inherit}
@@ -259,3 +259,11 @@ label.check{display:flex;gap:10px;align-items:center;color:var(--text)}
   .lb-panel{right:8px;left:8px;bottom:8px;width:auto;max-height:55%}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* Hinweisfenster zum Wegklicken */
+.flash{border:0;padding:26px 28px 22px;max-width:min(440px,calc(100vw - 32px));background:var(--bg);color:var(--text);font-size:1.05rem}
+.flash::backdrop{background:rgba(0,0,0,.6)}
+.flash p{margin:0 28px 18px 0}
+.flash form{margin:0}
+.flash-x{position:absolute;top:8px;right:8px}
+.flash-x button{background:none;border:0;color:var(--muted);font-size:1rem;cursor:pointer;padding:6px 8px}
+.flash-x button:hover{color:var(--text)}
