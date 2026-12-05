@@ -3,7 +3,8 @@
 <div class="notice">
   <strong class="tape">Nutzung der Fotos</strong>
   <?php if ($noticeText !== ''): ?><p><?= rich($noticeText) ?></p><?php endif ?>
-  <?php if (!empty($noticeVoting)): ?><p><b>Gesperrte Fotos</b> sind durchgestrichen und dürfen auf keinen Fall veröffentlicht werden.</p><?php endif ?>
+  <?php if (!empty($noticeVoting)): ?><p><b>Gesperrte Fotos</b> sind durchgestrichen und dürfen auf keinen Fall veröffentlicht werden.</p>
+  <p id="vote-hint" class="vote-hint"></p><?php endif ?>
   <?php if ($contact !== ''): ?>
   <details><summary>Kontakt</summary><p class="muted contact"><?= rich($contact) ?></p></details>
   <?php endif ?>

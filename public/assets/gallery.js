@@ -24,7 +24,31 @@
   function remember(id) { try { if (id) localStorage.setItem(KEY, id); else localStorage.removeItem(KEY); } catch (e) {} }
   try { var saved = parseInt(localStorage.getItem(KEY), 10); if (byId[saved]) me = saved; } catch (e) {}
 
+  // Erklärt oben im Hinweis, was man mit seinem Namen tun kann, und wie man ihn nachträglich wählt.
+  function showHint() {
+    var box = $('vote-hint');
+    if (!box) return;
+    box.textContent = '';
+    var link = document.createElement('button');
+    link.className = 'linkbtn';
+    link.addEventListener('click', askWho);
+    if (me) {
+      var b = document.createElement('b');
+      b.textContent = 'Du bist als ' + byId[me].name + ' dabei.';
+      box.appendChild(b);
+      box.appendChild(document.createTextNode(' Mit ♥ markierst du deine Favoriten. Mit ⊘ sperrst du Fotos, auf denen du dir nicht gefällst: Sie werden nicht veröffentlicht und auch von den anderen nicht verwendet. Beides kannst du jederzeit zurücknehmen. '));
+      link.textContent = 'Nicht ' + byId[me].name + '? Namen wechseln';
+    } else {
+      var n = document.createElement('b');
+      n.textContent = 'Du siehst dir die Galerie gerade nur an.';
+      box.appendChild(n);
+      box.appendChild(document.createTextNode(' Wenn du deinen Namen wählst, kannst du Favoriten markieren und Fotos sperren, auf denen du dir nicht gefällst. Gesperrte Fotos werden nicht veröffentlicht und auch von den anderen nicht verwendet. '));
+      link.textContent = 'Jetzt Namen wählen';
+    }
+    box.appendChild(link);
+  }
   function showWho() {
+    showHint();
     var who = $('who');
     if (!voting || !who) return;
     who.textContent = '';
@@ -55,7 +79,7 @@
     if (FP.open && !people.length) $('whois-name').focus();
   }
   if (voting) {
-    $('whois-skip').addEventListener('click', function () { $('whois').hidden = true; });
+    $('whois-skip').addEventListener('click', function () { $('whois').hidden = true; showHint(); });
     $('whois-open').addEventListener('submit', function (e) {
       e.preventDefault();
       var name = $('whois-name').value.trim();

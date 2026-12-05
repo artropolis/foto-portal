@@ -151,6 +151,6 @@ window.FP = {
   thumb: <?= json_encode($marked ? 'tw' : 't') ?>
 };
 </script>
-<script src="/assets/gallery.js?v=12"></script>
+<script src="/assets/gallery.js?v=13"></script>
 </body>
 </html>
