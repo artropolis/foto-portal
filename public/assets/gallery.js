@@ -36,13 +36,13 @@
       var b = document.createElement('b');
       b.textContent = 'Du bist als ' + byId[me].name + ' dabei.';
       box.appendChild(b);
-      box.appendChild(document.createTextNode(' Mit ♥ markierst du deine Favoriten. Mit ⊘ sperrst du Fotos, auf denen du dir nicht gefällst: Sie werden nicht veröffentlicht und auch von den anderen nicht verwendet. Beides kannst du jederzeit zurücknehmen. '));
+      box.appendChild(document.createTextNode(' Mit ♥ markierst du deine Favoriten. Mit ⊘ sperrst du Fotos, auf denen du dir nicht gefällst. Dein Wunsch ist dann für alle sichtbar hinterlegt, und das Foto lässt sich nicht mehr herunterladen. Was vorher schon veröffentlicht wurde, holt das nicht zurück. Beides kannst du jederzeit zurücknehmen. '));
       link.textContent = 'Nicht ' + byId[me].name + '? Namen wechseln';
     } else {
       var n = document.createElement('b');
       n.textContent = 'Du siehst dir die Galerie gerade nur an.';
       box.appendChild(n);
-      box.appendChild(document.createTextNode(' Wenn du deinen Namen wählst, kannst du Favoriten markieren und Fotos sperren, auf denen du dir nicht gefällst. Gesperrte Fotos werden nicht veröffentlicht und auch von den anderen nicht verwendet. '));
+      box.appendChild(document.createTextNode(' Wenn du deinen Namen wählst, kannst du Favoriten markieren und Fotos sperren, auf denen du dir nicht gefällst. Dein Wunsch ist dann für alle sichtbar hinterlegt, und das Foto lässt sich nicht mehr herunterladen. '));
       link.textContent = 'Jetzt Namen wählen';
     }
     box.appendChild(link);
@@ -148,14 +148,26 @@
       cb.title = nc + (nc === 1 ? ' Kommentar' : ' Kommentare');
       box.appendChild(cb);
     }
-    a.classList.toggle('blocked', has(it, 'block'));
+    var by = names(it, 'block');
+    a.classList.toggle('blocked', by.length > 0);
+    a.dataset.by = byText(by);
+    a.classList.toggle('locked', locked(it));
+    if (locked(it) && picked[i]) { delete picked[i]; }
     a.querySelector('.vfav').classList.toggle('on', mine === 'fav');
     a.querySelector('.vblock').classList.toggle('on', mine === 'block');
     if (i === current) paintLightbox();
   }
+  function byText(by) {
+    if (!by.length) return '';
+    return 'Gesperrt von ' + (by.length > 2 ? by.length + ' Personen' : by.join(' und '));
+  }
+  // Gesperrte Fotos lassen sich nur vom Fotografen selbst herunterladen.
+  function locked(it) { return voting && !FP.admin && has(it, 'block'); }
   function paintAll() {
     items.forEach(function (_, i) { paint(i); });
     applyFilter();
+    refresh();
+    if (current >= 0) downloadButtons(items[current]);
   }
   function paintLightbox() {
     if (!voting || current < 0) return;
@@ -164,9 +176,12 @@
     $('lb-block').classList.toggle('on', mine === 'block');
     var fav = names(it, 'fav'), bl = names(it, 'block'), parts = [];
     if (fav.length) parts.push('♥ ' + fav.join(', '));
-    if (bl.length) parts.push('Gesperrt von ' + bl.join(', '));
+    if (bl.length) parts.push('Gesperrt von ' + bl.join(', ') + (FP.admin ? '' : ', Download nicht möglich'));
     $('lb-votes').textContent = parts.join('     ');
-    lb.querySelector('.lb-stage').classList.toggle('blocked', bl.length > 0);
+    var stage = lb.querySelector('.lb-stage');
+    stage.classList.toggle('blocked', bl.length > 0);
+    stage.dataset.by = byText(bl);
+    downloadButtons(it);
     var n = (comments[it.t] || []).length;
     $('lb-cmt').textContent = n ? 'Kommentare (' + n + ')' : 'Kommentieren';
     $('lb-cmt').classList.toggle('has', n > 0);
@@ -348,14 +363,17 @@
   function refresh() {
     if (!FP.download || !$('dl-all')) return;
     var n = 0, bytes = 0, all = 0, raw = $('dl-raw').checked;
+    var avail = 0;
     items.forEach(function (it, i) {
       var size = it.b + (raw && it.r ? it.r.b : 0);
-      all += size;
+      if (!locked(it)) { all += size; avail++; }
       if (picked[i]) { n++; bytes += size; }
       grid.children[i].classList.toggle('sel', !!picked[i]);
     });
     grid.classList.toggle('picking', n > 0);
-    $('dl-all').textContent = (items.length === 1 ? 'Bild herunterladen' : 'Alle ' + items.length + ' Bilder herunterladen') + '\n' + fmt(all) + ' als ZIP';
+    $('dl-all').textContent = (avail === 1 ? '1 Bild herunterladen' : (avail === items.length ? 'Alle ' : '') + avail + ' Bilder herunterladen') + '\n' + fmt(all) + ' als ZIP'
+      + (avail < items.length ? ', ohne ' + (items.length - avail) + ' gesperrte' : '');
+    $('dl-all').disabled = !avail;
     $('dl-all').className = n ? 'btn' : 'btn primary';
     $('dl-sel').hidden = $('dl-clear').hidden = !n;
     $('dl-sel').className = 'btn primary';
@@ -368,6 +386,7 @@
     }
   }
   function toggle(i) {
+    if (locked(items[i])) return;
     if (picked[i]) delete picked[i]; else picked[i] = true;
     refresh();
   }
@@ -417,17 +436,10 @@
       img.hidden = false;
       showLarge(it);
     } else { img.hidden = true; img.removeAttribute('src'); }
-    var dl = $('lb-dl'), save = $('lb-save');
-    dl.hidden = !FP.download;
-    dl.href = '/f/' + it.t + '/orig';
-    dl.textContent = it.k === 'raw' ? 'RAW laden' : 'Download';
-    var rawBtn = $('lb-raw');
-    rawBtn.hidden = !(FP.download && it.r);
-    if (it.r) { rawBtn.href = '/f/' + it.r.t + '/orig'; rawBtn.textContent = 'RAW (' + it.r.s + ')'; }
-    save.hidden = !(FP.download && canShare && it.w && it.k !== 'video');
+    var save = $('lb-save');
     save.textContent = 'Auf dem Handy sichern';
     save.disabled = false;
-    $('lb-pick').hidden = !(FP.download && $('dl-all'));
+    downloadButtons(it);
     $('lb-fav').hidden = $('lb-block').hidden = $('lb-cmt').hidden = !voting;
     refresh();
     paintLightbox();
@@ -473,6 +485,19 @@
   img.addEventListener('load', function () {
     if (img.src.slice(-LARGE.length - 1) === '/' + LARGE) { img.style.width = ''; img.style.height = ''; }
   });
+  // Download-Knöpfe der Großansicht; bei gesperrten Fotos verschwinden sie für alle außer dem Fotografen.
+  function downloadButtons(it) {
+    var ok = FP.download && !locked(it);
+    var dl = $('lb-dl'), rawBtn = $('lb-raw');
+    dl.hidden = !ok;
+    dl.href = '/f/' + it.t + '/orig';
+    dl.textContent = it.k === 'raw' ? 'RAW laden' : 'Download';
+    rawBtn.hidden = !(ok && it.r);
+    if (it.r) { rawBtn.href = '/f/' + it.r.t + '/orig'; rawBtn.textContent = 'RAW (' + it.r.s + ')'; }
+    $('lb-save').hidden = !(ok && canShare && it.w && it.k !== 'video');
+    $('lb-pick').hidden = !(ok && $('dl-all'));
+    lb.classList.toggle('locked', locked(it));
+  }
   function close() {
     stopVideo();
     $('lb-panel').hidden = true;

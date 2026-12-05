@@ -199,7 +199,7 @@ label.check{display:flex;gap:10px;align-items:center;color:var(--text)}
   background:
     linear-gradient(to top right,transparent calc(50% - 3px),#ffb224 calc(50% - 3px),#ffb224 calc(50% + 3px),transparent calc(50% + 3px)),
     linear-gradient(to bottom right,transparent calc(50% - 3px),#ffb224 calc(50% - 3px),#ffb224 calc(50% + 3px),transparent calc(50% + 3px))}
-.grid a.blocked::after,.lb-stage.blocked::after{content:"Gesperrt";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-4deg);z-index:2;pointer-events:none;background:#ffb224;color:#000;font-weight:800;font-stretch:75%;font-size:1.05rem;padding:3px 12px 2px;white-space:nowrap}
+.grid a.blocked::after,.lb-stage.blocked::after{content:attr(data-by);max-width:92%;white-space:normal;text-align:center;line-height:1.15;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-4deg);z-index:2;pointer-events:none;background:#ffb224;color:#000;font-weight:800;font-stretch:75%;font-size:1.05rem;padding:4px 12px 3px}
 
 /* Namensabfrage */
 .whois{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.72);display:grid;place-items:center;padding:20px}
@@ -272,3 +272,6 @@ label.check{display:flex;gap:10px;align-items:center;color:var(--text)}
 @media (max-width:700px){.gal-list.trash li{flex-wrap:wrap}.gal-list.trash .meta{flex-basis:100%}}
 .vote-hint{background:var(--sunken);padding:10px 14px;max-width:70ch}
 .vote-hint .linkbtn{color:var(--text);font-weight:600}
+.grid a.locked .pick{display:none}
+.lb.locked .lb-stage img{-webkit-touch-callout:none}
+.dl .btn:disabled{opacity:.5;cursor:default}

@@ -410,3 +410,28 @@ function purge_expired_trash(): void
         purge_gallery($g);
     }
 }
+
+/**
+ * Dateien einer Galerie, die jemand gesperrt hat, samt dem RAW, das zu einem gesperrten JPG gehört.
+ * Gilt nur, solange in der Galerie abgestimmt wird.
+ * @return array<int, true> nach Datei-Id
+ */
+function blocked_ids(array $g): array
+{
+    if (empty($g['voting'])) {
+        return [];
+    }
+    $ids = [];
+    foreach (Db::all('SELECT DISTINCT v.file_id FROM votes v JOIN files f ON f.id = v.file_id WHERE f.gallery_id = ? AND v.mark = "block"', [$g['id']]) as $r) {
+        $ids[(int) $r['file_id']] = true;
+    }
+    if ($ids) {
+        $files = Db::all('SELECT * FROM files WHERE gallery_id = ? AND status = "ready"', [$g['id']]);
+        foreach (pairs($files)[1] as $rawId => $jpg) {
+            if (isset($ids[(int) $jpg['id']])) {
+                $ids[(int) $rawId] = true;
+            }
+        }
+    }
+    return $ids;
+}

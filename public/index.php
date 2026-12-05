@@ -168,6 +168,8 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join|/comment)?$#',
         ignore_user_abort(false);
         $entries = [];
         $primaries = pairs($files)[1];
+        // Gesperrte Fotos bekommt nur der Fotograf selbst.
+        $blocked = is_admin() ? [] : blocked_ids($g);
         $withRaw = !empty($_POST['raw']);
         foreach ($files as $f) {
             if (isset($primaries[$f['id']])) {
@@ -176,6 +178,9 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join|/comment)?$#',
                     continue;
                 }
             } elseif ($want && !isset($want[$f['token']])) {
+                continue;
+            }
+            if (isset($blocked[(int) $f['id']])) {
                 continue;
             }
             $p = DATA_DIR . '/originals/' . $f['disk'];
@@ -207,7 +212,7 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join|/comment)?$#',
 }
 
 if (preg_match('#^/f/([a-z0-9]{16})/(t|tw|l|w|v|orig|share)$#', $path, $m)) {
-    $f = Db::one('SELECT f.*, g.password_hash, g.allow_download, g.watermark, g.id AS gid FROM files f JOIN galleries g ON g.id = f.gallery_id WHERE f.token = ? AND f.status = "ready" AND g.deleted_at IS NULL', [$m[1]]);
+    $f = Db::one('SELECT f.*, g.password_hash, g.allow_download, g.watermark, g.voting, g.id AS gid FROM files f JOIN galleries g ON g.id = f.gallery_id WHERE f.token = ? AND f.status = "ready" AND g.deleted_at IS NULL', [$m[1]]);
     if (!$f) {
         http_response_code(404);
         exit;
@@ -247,6 +252,9 @@ if (preg_match('#^/f/([a-z0-9]{16})/(t|tw|l|w|v|orig|share)$#', $path, $m)) {
     if (!$mayDownload) {
         http_response_code(403);
         exit;
+    }
+    if (!is_admin() && isset(blocked_ids(['id' => $f['gid'], 'voting' => $f['voting']])[(int) $f['id']])) {
+        fail(403, 'Dieses Foto ist gesperrt und lässt sich nicht herunterladen.');
     }
     if ($variant === 'share') {
         // Fürs Sichern am Handy: ein JPG. Bei RAW die Großansicht, sonst das Original.

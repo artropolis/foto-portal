@@ -140,6 +140,7 @@ $siblings = $client ? galleries_with_stats('g.client_id = ?', [$client['id']]) :
 window.FP = {
   items: <?= json_encode($items, JSON_HEX_TAG | JSON_HEX_AMP) ?>,
   download: <?= $mayDownload ? 'true' : 'false' ?>,
+  admin: <?= is_admin() ? 'true' : 'false' ?>,
   slug: <?= json_encode($g['slug']) ?>,
   client: <?= (int) $g['client_id'] ?>,
   csrf: <?= json_encode(csrf()) ?>,
@@ -151,6 +152,6 @@ window.FP = {
   thumb: <?= json_encode($marked ? 'tw' : 't') ?>
 };
 </script>
-<script src="/assets/gallery.js?v=13"></script>
+<script src="/assets/gallery.js?v=14"></script>
 </body>
 </html>
