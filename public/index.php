@@ -85,7 +85,11 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join|/comment)?$#',
         exit;
     }
     $files = Db::all('SELECT * FROM files WHERE gallery_id = ? AND status = "ready" ORDER BY name COLLATE NOCASE', [$g['id']]);
-    $people = people_of($g['client_id'] === null ? null : (int) $g['client_id']);
+    $votingOn = (bool) $g['voting'];
+    $people = $votingOn ? people_of($g['client_id'] === null ? null : (int) $g['client_id']) : [];
+    if (!$votingOn && in_array($m[2] ?? '', ['/vote', '/comment', '/join'], true)) {
+        fail(403, 'In dieser Galerie wird nicht abgestimmt.');
+    }
     $client = $g['client_id'] ? Db::one('SELECT * FROM clients WHERE id = ?', [$g['client_id']]) : null;
     if (($m[2] ?? '') === '/votes') {
         session_write_close();
@@ -382,7 +386,11 @@ if ($path === '/admin') {
 if ($path === '/admin/settings') {
     $msg = null;
     $error = null;
-    if ($isPost && isset($_POST['email'])) {
+    if ($isPost && isset($_POST['notice_default'])) {
+        Db::setSetting('notice_default', mb_substr(trim((string) $_POST['notice_default']), 0, 4000));
+        Db::setSetting('contact', mb_substr(trim((string) ($_POST['contact'] ?? '')), 0, 1000));
+        $msg = 'Gespeichert.';
+    } elseif ($isPost && isset($_POST['email'])) {
         $email = trim((string) $_POST['email']);
         if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $error = 'Das ist keine gültige E-Mail-Adresse.';
@@ -408,7 +416,8 @@ if ($path === '/admin/settings') {
         }
     }
     render('admin_settings', ['msg' => $msg, 'error' => $error, 'email' => (string) Db::setting('admin_email'),
-        'notify' => Db::setting('notify_comments') === '1']);
+        'notify' => Db::setting('notify_comments') === '1',
+        'noticeDefault' => (string) Db::setting('notice_default'), 'contact' => (string) Db::setting('contact')]);
     exit;
 }
 
@@ -440,9 +449,13 @@ if (preg_match('#^/admin/client/(\d+)(/people/add|/people/delete|/delete|/save)?
         redirect('/admin/client/' . $c['id']);
     }
     if ($isPost && $action === '/save') {
-        $name = trim((string) ($_POST['name'] ?? '')) ?: $c['name'];
-        Db::run('UPDATE clients SET name = ?, open_names = ? WHERE id = ?',
-            [mb_substr($name, 0, 120), empty($_POST['open_names']) ? 0 : 1, $c['id']]);
+        if (isset($_POST['notice'])) {
+            Db::run('UPDATE clients SET notice = ? WHERE id = ?', [mb_substr(trim((string) $_POST['notice']), 0, 4000), $c['id']]);
+        } else {
+            $name = trim((string) ($_POST['name'] ?? '')) ?: $c['name'];
+            Db::run('UPDATE clients SET name = ?, open_names = ? WHERE id = ?',
+                [mb_substr($name, 0, 120), empty($_POST['open_names']) ? 0 : 1, $c['id']]);
+        }
         redirect('/admin/client/' . $c['id']);
     }
     if ($isPost && $action === '/people/delete') {
@@ -495,8 +508,9 @@ if (preg_match('#^/admin/gallery/(\d+)(/save|/delete|/uncomment)?$#', $path, $m)
             Db::run('DELETE FROM votes WHERE file_id IN (SELECT id FROM files WHERE gallery_id = ?)', [$g['id']]);
             Db::run('DELETE FROM comments WHERE file_id IN (SELECT id FROM files WHERE gallery_id = ?)', [$g['id']]);
         }
-        Db::run('UPDATE galleries SET title = ?, password_hash = ?, allow_download = ?, watermark = ?, client_id = ? WHERE id = ?',
-            [mb_substr($title, 0, 120), $hash, empty($_POST['allow_download']) ? 0 : 1, empty($_POST['watermark']) ? 0 : 1, $cid, $g['id']]);
+        Db::run('UPDATE galleries SET title = ?, password_hash = ?, allow_download = ?, watermark = ?, voting = ?, notice = ?, client_id = ? WHERE id = ?',
+            [mb_substr($title, 0, 120), $hash, empty($_POST['allow_download']) ? 0 : 1, empty($_POST['watermark']) ? 0 : 1,
+             empty($_POST['voting']) ? 0 : 1, mb_substr(trim((string) ($_POST['notice'] ?? '')), 0, 4000), $cid, $g['id']]);
         redirect('/admin/gallery/' . $g['id'] . '?saved=1');
     }
     if ($action === '/delete' && $isPost) {

@@ -115,6 +115,9 @@ foreach ($files as $f) { $byToken[$f['token']] = $f; }
         <p class="muted">Beim Wechsel des Kunden werden die bisherigen Favoriten und Sperren dieser Galerie gelöscht.</p>
       </fieldset>
       <label class="check"><input type="checkbox" name="watermark" value="1"<?= $g['watermark'] ? ' checked' : '' ?>> Wasserzeichen auf allen Vorschaubildern</label>
+      <label class="check"><input type="checkbox" name="voting" value="1"<?= $g['voting'] ? ' checked' : '' ?>> Abstimmung: Namen abfragen, Favoriten, Sperren und Kommentare</label>
+      <label>Nutzungshinweis nur für diese Galerie (leer = Text des Kunden bzw. der allgemeine)
+        <textarea name="notice" rows="4" placeholder="<?= e(notice_for(null, $g['client_id'] ? Db::one('SELECT * FROM clients WHERE id = ?', [$g['client_id']]) : null)) ?>"><?= e((string) $g['notice']) ?></textarea></label>
       <label class="check"><input type="checkbox" name="allow_download" value="1"<?= $g['allow_download'] ? ' checked' : '' ?>> Download der Originale erlauben</label>
       <button class="btn primary">Speichern</button>
     </form>

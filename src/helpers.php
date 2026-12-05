@@ -329,3 +329,23 @@ function video_mime(string $name): string
     return ['mp4' => 'video/mp4', 'm4v' => 'video/mp4', 'mov' => 'video/quicktime', 'webm' => 'video/webm']
         [strtolower(pathinfo($name, PATHINFO_EXTENSION))] ?? 'application/octet-stream';
 }
+
+/** Nutzungshinweis: Text der Galerie, sonst des Kunden, sonst der allgemeine. */
+function notice_for(?array $g, ?array $client): string
+{
+    foreach ([$g['notice'] ?? null, $client['notice'] ?? null, Db::setting('notice_default')] as $t) {
+        if (trim((string) $t) !== '') {
+            return trim((string) $t);
+        }
+    }
+    return '';
+}
+
+/** Text mit Zeilenumbrüchen; E-Mail-Adressen und Telefonnummern werden antippbar. */
+function rich(string $text): string
+{
+    $html = e($text);
+    $html = preg_replace('/[\w.+-]+@[\w-]+(\.[\w-]+)+/u', '<a href="mailto:$0">$0</a>', $html) ?? $html;
+    $html = preg_replace('/(?<![\w@.>-])(00|\+)\d[\d \/-]{6,}\d/', '<a href="tel:$0">$0</a>', $html) ?? $html;
+    return nl2br($html);
+}

@@ -34,6 +34,14 @@
       Offene Namensabfrage: Besucher:innen tragen ihren Namen selbst ein</label>
   </form>
 
+  <div class="row"><h2>Nutzungshinweis</h2><span class="muted">steht in jeder Galerie dieses Kunden</span></div>
+  <form method="post" action="/admin/client/<?= (int) $c['id'] ?>/save">
+    <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
+    <textarea name="notice" rows="4" placeholder="<?= e((string) Db::setting('notice_default')) ?>"><?= e((string) $c['notice']) ?></textarea>
+    <p class="muted">Leer lassen, um den allgemeinen Text aus den Einstellungen zu verwenden.</p>
+    <button class="btn">Hinweis speichern</button>
+  </form>
+
   <div class="row"><h2>Galerien</h2></div>
   <form method="post" action="/admin/gallery/create" class="inline">
     <input type="hidden" name="csrf" value="<?= e(csrf()) ?>"><input type="hidden" name="client_id" value="<?= (int) $c['id'] ?>">

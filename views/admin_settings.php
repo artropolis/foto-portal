@@ -16,6 +16,16 @@
     <button class="btn primary">Speichern</button>
   </form>
 
+  <h2 class="gap">Nutzungshinweis und Kontakt</h2>
+  <form method="post">
+    <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
+    <label>Allgemeiner Hinweis, gilt für alle Galerien ohne eigenen Text
+      <textarea name="notice_default" rows="3"><?= e($noticeDefault) ?></textarea></label>
+    <label>Kontakt, steht unter jedem Hinweis
+      <textarea name="contact" rows="8"><?= e($contact) ?></textarea></label>
+    <button class="btn primary">Speichern</button>
+  </form>
+
   <h2 class="gap">Passwort ändern</h2>
   <form method="post">
     <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">

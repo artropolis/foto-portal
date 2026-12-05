@@ -127,6 +127,21 @@ final class Db
         if ($version < 6) {
             $pdo->exec('ALTER TABLE comments ADD COLUMN notified INTEGER NOT NULL DEFAULT 0; PRAGMA user_version = 6;');
         }
+        if ($version < 7) {
+            // Nutzungshinweis (allgemein, je Kunde, je Galerie) und Abstimmung je Galerie abschaltbar.
+            $pdo->exec('
+                ALTER TABLE galleries ADD COLUMN voting INTEGER NOT NULL DEFAULT 1;
+                ALTER TABLE galleries ADD COLUMN notice TEXT;
+                ALTER TABLE clients ADD COLUMN notice TEXT;
+            ');
+            $set = $pdo->prepare('INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)');
+            $set->execute(['notice_default', 'Die Fotos dürfen, wenn nicht anders vereinbart, erst nach Freigabe genutzt werden.']);
+            $set->execute(['contact', "Arne Müseler\nHöglstraße 10\n5020 Salzburg\nÖsterreich\n\nhallo@arne-mueseler.com\narne-mueseler.com\n004366488540700"]);
+            $pdo->prepare('UPDATE clients SET notice = ? WHERE name = ? COLLATE NOCASE')->execute([
+                'Es dürfen nur Fotos genutzt werden, auf denen man selbst oder niemand aus Crew und Band zu sehen ist. '
+                . 'Sollten andere Mitglieder der Band oder Crew erkennbar sein, muss bei diesen angefragt werden.', 'SDP']);
+            $pdo->exec('PRAGMA user_version = 7');
+        }
     }
 
     /** Schreibt eine in sich stimmige Kopie der Datenbank, auch während jemand gerade abstimmt. */

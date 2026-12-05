@@ -29,8 +29,9 @@ foreach ($files as $f) {
 </header>
 <main class="wrap wide">
   <h1><?= e($g['title']) ?></h1>
+  <?php $noticeText = notice_for($g, $client); $noticeVoting = $g['voting'] && ($people || ($client && $client['open_names'])); require __DIR__ . '/_notice.php'; ?>
   <?php if (!$files): ?><p class="muted">In dieser Galerie liegen noch keine Bilder.</p><?php endif ?>
-  <?php $open = $client && $client['open_names']; if (($people || $open) && $files): ?>
+  <?php $open = $g['voting'] && $client && $client['open_names']; if (($people || $open) && $files): ?>
   <div class="filters" id="filters">
     <button class="btn on" data-f="all">Alle</button>
     <button class="btn" data-f="mine">Meine Favoriten</button>
@@ -103,7 +104,7 @@ window.FP = {
   slug: <?= json_encode($g['slug']) ?>,
   client: <?= (int) $g['client_id'] ?>,
   csrf: <?= json_encode(csrf()) ?>,
-  open: <?= !empty($client['open_names']) ? 'true' : 'false' ?>,
+  open: <?= $g['voting'] && !empty($client['open_names']) ? 'true' : 'false' ?>,
   people: <?= json_encode($people, JSON_HEX_TAG | JSON_HEX_AMP) ?>,
   votes: <?= json_encode((object) votes_of((int) $g['id']), JSON_HEX_TAG | JSON_HEX_AMP) ?>,
   comments: <?= json_encode((object) comments_of((int) $g['id']), JSON_HEX_TAG | JSON_HEX_AMP) ?>,
