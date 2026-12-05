@@ -33,7 +33,8 @@ $siblings = $client ? galleries_with_stats('g.client_id = ?', [$client['id']]) :
     <b><?= e($g['title']) ?></b>
   </nav>
   <?php if ($g['watermark'] && is_admin()): ?><a class="btn ghost wz" href="/g/<?= e($g['slug']) ?><?= isset($_GET['wz']) ? '' : '?wz=1' ?>"><?= isset($_GET['wz']) ? 'Ohne Wasserzeichen ansehen' : 'Mit Wasserzeichen ansehen' ?></a><?php endif ?>
-  <a class="btn ghost" href="<?= e(HOMEPAGE) ?>" target="_blank" rel="noopener"><?= e(homepage_label()) ?></a>
+  <?php if (is_admin()): ?><a class="btn" href="/admin/gallery/<?= (int) $g['id'] ?>">Verwaltung</a>
+  <?php else: ?><a class="btn ghost" href="<?= e(HOMEPAGE) ?>" target="_blank" rel="noopener"><?= e(homepage_label()) ?></a><?php endif ?>
 </header>
 <div class="shell">
 <aside class="side">
@@ -95,7 +96,7 @@ $siblings = $client ? galleries_with_stats('g.client_id = ?', [$client['id']]) :
   <?php $noticeText = notice_for($g, $client); $noticeVoting = $g['voting'] && ($people || $open); require __DIR__ . '/_notice.php'; ?>
   <?php if (!$files): ?><p class="muted">In dieser Galerie liegen noch keine Bilder.</p><?php endif ?>
   <div id="grid" class="grid"></div>
-  <?php require __DIR__ . '/_foot.php'; ?>
+  <?php $adminTarget = '/admin/gallery/' . (int) $g['id']; require __DIR__ . '/_foot.php'; ?>
 </main>
 </div>
 

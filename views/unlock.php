@@ -13,6 +13,6 @@
     <button class="btn primary" type="submit">Galerie öffnen</button>
   </form>
 </main>
-<?php require __DIR__ . '/_foot.php'; ?>
+<?php $adminTarget = '/admin/gallery/' . (int) $g['id']; require __DIR__ . '/_foot.php'; ?>
 </body>
 </html>

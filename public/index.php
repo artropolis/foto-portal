@@ -388,7 +388,9 @@ if ($path === '/admin/login') {
             session_regenerate_id(true);
             $_SESSION['admin'] = true;
             Db::setSetting('login_fails', '[]');
-            redirect('/admin');
+            // Nach der Anmeldung dorthin, wo man hinwollte, etwa zur Verwaltung der gerade angesehenen Galerie.
+            $next = (string) ($_GET['next'] ?? '');
+            redirect(preg_match('#^/admin(/[a-z0-9/_-]*)?$#i', $next) ? $next : '/admin');
         } else {
             sleep(1);
             $fails[] = time();
@@ -454,7 +456,7 @@ if (!is_admin()) {
     if (str_starts_with($path, '/admin/api/')) {
         fail(401, 'Nicht angemeldet.');
     }
-    redirect($hasAdmin ? '/admin/login' : '/admin/setup');
+    redirect($hasAdmin ? '/admin/login' . ($path !== '/admin' ? '?next=' . rawurlencode($path) : '') : '/admin/setup');
 }
 if ($isPost) {
     check_csrf();
