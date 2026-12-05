@@ -205,12 +205,12 @@ function file_crc(string $path): int
     return (int) hexdec(hash_file('crc32b', $path));
 }
 
-function galleries_with_stats(string $where, array $params = []): array
+function galleries_with_stats(string $where, array $params = [], bool $trashed = false): array
 {
     return Db::all('SELECT g.*, (SELECT COUNT(*) FROM files f WHERE f.gallery_id = g.id AND f.status = "ready") AS n,
         (SELECT COALESCE(SUM(size), 0) FROM files f WHERE f.gallery_id = g.id) AS bytes,
         (SELECT token FROM files f WHERE f.gallery_id = g.id AND f.status = "ready" AND f.w > 0 ORDER BY name LIMIT 1) AS cover
-        FROM galleries g WHERE ' . $where . ' ORDER BY created_at DESC', $params);
+        FROM galleries g WHERE g.deleted_at IS ' . ($trashed ? 'NOT NULL' : 'NULL') . ' AND (' . $where . ') ORDER BY ' . ($trashed ? 'deleted_at' : 'created_at') . ' DESC', $params);
 }
 
 function people_of(?int $clientId): array
@@ -387,4 +387,26 @@ function sort_files(array $files, string $sort): array
         usort($files, fn($a, $b) => [(int) $a['taken_at'] ?: PHP_INT_MAX, mb_strtolower($a['name'])] <=> [(int) $b['taken_at'] ?: PHP_INT_MAX, mb_strtolower($b['name'])]);
     }
     return $files;
+}
+
+const TRASH_DAYS = 30;
+
+/** Galerie samt Dateien, Vorschaubildern, Markierungen und Kommentaren endgültig entfernen. */
+function purge_gallery(array $g): void
+{
+    foreach (Db::all('SELECT * FROM files WHERE gallery_id = ?', [$g['id']]) as $f) {
+        @unlink(DATA_DIR . '/originals/' . $f['disk'] . '.part');
+        delete_file_row($f);
+    }
+    @rmdir(DATA_DIR . '/originals/' . $g['id']);
+    @rmdir(DATA_DIR . '/previews/' . $g['id']);
+    Db::run('DELETE FROM galleries WHERE id = ?', [$g['id']]);
+}
+
+/** Papierkorb leeren: alles, was länger als 30 Tage darin liegt. */
+function purge_expired_trash(): void
+{
+    foreach (Db::all('SELECT * FROM galleries WHERE deleted_at IS NOT NULL AND deleted_at < ?', [time() - TRASH_DAYS * 86400]) as $g) {
+        purge_gallery($g);
+    }
 }

@@ -267,3 +267,6 @@ label.check{display:flex;gap:10px;align-items:center;color:var(--text)}
 .flash-x{position:absolute;top:8px;right:8px}
 .flash-x button{background:none;border:0;color:var(--muted);font-size:1rem;cursor:pointer;padding:6px 8px}
 .flash-x button:hover{color:var(--text)}
+.gal-list.trash li{display:flex;gap:10px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line)}
+.gal-list.trash .meta{margin-right:auto}.gal-list.trash form{margin:0}
+@media (max-width:700px){.gal-list.trash li{flex-wrap:wrap}.gal-list.trash .meta{flex-basis:100%}}

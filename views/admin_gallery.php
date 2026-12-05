@@ -169,8 +169,8 @@ JPG, RAW, TIFF, Video<input type="file" id="pick" multiple hidden></label>
     </form>
     <form method="post" action="/admin/gallery/<?= (int) $g['id'] ?>/delete" class="danger">
       <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
-      <label class="check"><input type="checkbox" name="confirm" value="1" required> Diese Galerie mit allen <?= count($files) ?> Dateien, Markierungen und Kommentaren endgültig löschen</label>
-      <button class="btn warn">Galerie löschen</button>
+      <p class="muted">Die Galerie verschwindet sofort aus allen Ansichten, der Link funktioniert nicht mehr. Im Papierkorb bleibt sie <?= TRASH_DAYS ?> Tage wiederherstellbar.</p>
+      <button class="btn warn">In den Papierkorb</button>
     </form>
   </details>
 </main>

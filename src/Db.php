@@ -154,6 +154,10 @@ final class Db
             }
             $pdo->exec('PRAGMA user_version = 8');
         }
+        if ($version < 9) {
+            // Papierkorb: gelöschte Galerien bleiben 30 Tage wiederherstellbar.
+            $pdo->exec('ALTER TABLE galleries ADD COLUMN deleted_at INTEGER; PRAGMA user_version = 9;');
+        }
     }
 
     /** Schreibt eine in sich stimmige Kopie der Datenbank, auch während jemand gerade abstimmt. */

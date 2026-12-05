@@ -26,6 +26,7 @@ if ($path === '/health') {
         && is_dir(DATA_DIR . '/originals') && is_dir(DATA_DIR . '/previews');
     $ok = !in_array(false, $checks, true);
     if ($ok) {
+        try { purge_expired_trash(); } catch (Throwable $e) { error_log($e->getMessage()); }
         try { flush_notifications(true); } catch (Throwable $e) { error_log($e->getMessage()); }
     }
     http_response_code($ok ? 200 : 503);
@@ -66,7 +67,7 @@ if (preg_match('#^/c/([a-z0-9-]+)$#', $path, $m)) {
 }
 
 if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join|/comment)?$#', $path, $m)) {
-    $g = Db::one('SELECT * FROM galleries WHERE slug = ?', [$m[1]]);
+    $g = Db::one('SELECT * FROM galleries WHERE slug = ? AND deleted_at IS NULL', [$m[1]]);
     if (!$g) {
         fail(404, 'Diese Galerie gibt es nicht oder nicht mehr.');
     }
@@ -206,7 +207,7 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join|/comment)?$#',
 }
 
 if (preg_match('#^/f/([a-z0-9]{16})/(t|tw|l|w|v|orig|share)$#', $path, $m)) {
-    $f = Db::one('SELECT f.*, g.password_hash, g.allow_download, g.watermark, g.id AS gid FROM files f JOIN galleries g ON g.id = f.gallery_id WHERE f.token = ? AND f.status = "ready"', [$m[1]]);
+    $f = Db::one('SELECT f.*, g.password_hash, g.allow_download, g.watermark, g.id AS gid FROM files f JOIN galleries g ON g.id = f.gallery_id WHERE f.token = ? AND f.status = "ready" AND g.deleted_at IS NULL', [$m[1]]);
     if (!$f) {
         http_response_code(404);
         exit;
@@ -375,11 +376,13 @@ if ($path === '/admin/logout' && $isPost) {
 }
 
 if ($path === '/admin') {
-    $clients = Db::all('SELECT c.*, (SELECT COUNT(*) FROM galleries g WHERE g.client_id = c.id) AS n,
+    $clients = Db::all('SELECT c.*, (SELECT COUNT(*) FROM galleries g WHERE g.client_id = c.id AND g.deleted_at IS NULL) AS n,
         (SELECT GROUP_CONCAT(name, ", ") FROM people p WHERE p.client_id = c.id) AS people
         FROM clients c ORDER BY name COLLATE NOCASE');
     $free = @disk_free_space(DATA_DIR);
+    purge_expired_trash();
     render('admin_home', ['clients' => $clients, 'galleries' => galleries_with_stats('g.client_id IS NULL'),
+        'trash' => (int) Db::one('SELECT COUNT(*) AS n FROM galleries WHERE deleted_at IS NOT NULL')['n'],
         'free' => $free === false ? null : (int) $free]);
     exit;
 }
@@ -419,6 +422,12 @@ if ($path === '/admin/settings') {
     render('admin_settings', ['msg' => $msg, 'error' => $error, 'email' => (string) Db::setting('admin_email'),
         'notify' => Db::setting('notify_comments') === '1',
         'noticeDefault' => (string) Db::setting('notice_default'), 'contact' => (string) Db::setting('contact')]);
+    exit;
+}
+
+if ($path === '/admin/trash') {
+    purge_expired_trash();
+    render('admin_trash', ['galleries' => galleries_with_stats('1 = 1', [], true)]);
     exit;
 }
 
@@ -465,7 +474,7 @@ if (preg_match('#^/admin/client/(\d+)(/people/add|/people/delete|/delete|/save)?
     }
     if ($isPost && $action === '/delete') {
         if (Db::one('SELECT 1 FROM galleries WHERE client_id = ?', [$c['id']])) {
-            fail(400, 'Der Kunde hat noch Galerien. Bitte zuerst die Galerien löschen oder verschieben.');
+            fail(400, 'Der Kunde hat noch Galerien, eventuell im Papierkorb. Bitte zuerst die Galerien endgültig löschen oder verschieben.');
         }
         Db::run('DELETE FROM clients WHERE id = ?', [$c['id']]);
         redirect('/admin');
@@ -488,7 +497,7 @@ if ($path === '/admin/gallery/create' && $isPost) {
     redirect('/admin/gallery/' . Db::pdo()->lastInsertId());
 }
 
-if (preg_match('#^/admin/gallery/(\d+)(/save|/delete|/uncomment)?$#', $path, $m)) {
+if (preg_match('#^/admin/gallery/(\d+)(/save|/delete|/uncomment|/restore|/purge)?$#', $path, $m)) {
     $g = Db::one('SELECT * FROM galleries WHERE id = ?', [$m[1]]);
     if (!$g) {
         fail(404, 'Galerie nicht gefunden.');
@@ -515,16 +524,23 @@ if (preg_match('#^/admin/gallery/(\d+)(/save|/delete|/uncomment)?$#', $path, $m)
         redirect('/admin/gallery/' . $g['id'] . '?saved=1');
     }
     if ($action === '/delete' && $isPost) {
-        if (empty($_POST['confirm'])) {
-            fail(400, 'Bitte den Haken setzen, um die Galerie endgültig zu löschen.');
-        }
-        foreach (Db::all('SELECT * FROM files WHERE gallery_id = ?', [$g['id']]) as $f) {
-            delete_file_row($f);
-        }
-        @rmdir(DATA_DIR . '/originals/' . $g['id']);
-        @rmdir(DATA_DIR . '/previews/' . $g['id']);
-        Db::run('DELETE FROM galleries WHERE id = ?', [$g['id']]);
+        Db::run('UPDATE galleries SET deleted_at = ? WHERE id = ?', [time(), $g['id']]);
+        $_SESSION['flash'] = '„' . $g['title'] . '“ liegt jetzt im Papierkorb und lässt sich ' . TRASH_DAYS . ' Tage lang wiederherstellen.';
         redirect($g['client_id'] ? '/admin/client/' . $g['client_id'] : '/admin');
+    }
+    if ($action === '/restore' && $isPost) {
+        Db::run('UPDATE galleries SET deleted_at = NULL WHERE id = ?', [$g['id']]);
+        redirect('/admin/gallery/' . $g['id']);
+    }
+    if ($action === '/purge' && $isPost) {
+        if ($g['deleted_at'] === null) {
+            fail(400, 'Endgültig löschen geht nur aus dem Papierkorb.');
+        }
+        purge_gallery($g);
+        redirect('/admin/trash');
+    }
+    if ($g['deleted_at'] !== null) {
+        redirect('/admin/trash');
     }
     if ($action === '/uncomment' && $isPost) {
         Db::run('DELETE FROM comments WHERE id = ? AND file_id IN (SELECT id FROM files WHERE gallery_id = ?)', [(int) ($_POST['comment'] ?? 0), $g['id']]);
