@@ -228,6 +228,8 @@
     $('queue').hidden = false;
     if (!queue.some(function (q) { return !q.finished; })) { totalBytes = 0; doneBytes = 0; failed = 0; skipped = 0; $('qlist').textContent = ''; $('qbar').style.width = '0'; }
     $('qtitle').textContent = 'Prüfe, was schon oben ist …';
+    // Am Handy liegt der Fortschritt unter dem Menü: dorthin scrollen, damit man ihn sieht.
+    if (window.innerWidth <= 900) $('queue').scrollIntoView({ behavior: 'smooth', block: 'start' });
     api('/admin/api/upload/check', { gallery: FP.gallery, files: files.map(function (f) { return { n: f.name, s: f.size }; }) })
       .then(function (r) { return r.done || []; }, function () { return []; })
       .then(function (done) {
