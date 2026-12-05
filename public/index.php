@@ -200,7 +200,8 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join|/comment)?$#',
         Zip::stream($entries);
         exit;
     }
-    render('gallery', ['g' => $g, 'files' => $files, 'people' => $people, 'client' => $client]);
+    $sort = ($_GET['sort'] ?? '') === 'name' ? 'name' : 'time';
+    render('gallery', ['g' => $g, 'files' => sort_files($files, $sort), 'people' => $people, 'client' => $client, 'sort' => $sort]);
     exit;
 }
 
@@ -639,9 +640,10 @@ switch ($path) {
         }
         session_write_close();
         $res = Preview::build($file);
-        Db::run('UPDATE files SET status = "ready", w = ?, h = ?, note = ?, crc = ? WHERE id = ?',
+        Db::run('UPDATE files SET status = "ready", w = ?, h = ?, note = ?, crc = ?, taken_at = ? WHERE id = ?',
             [$res['w'] ?? null, $res['h'] ?? null, $res['note'] ?? null,
-             file_crc(DATA_DIR . '/originals/' . $file['disk']), $file['id']]);
+             file_crc(DATA_DIR . '/originals/' . $file['disk']),
+             Raw::takenAt(DATA_DIR . '/originals/' . $file['disk']) ?? 0, $file['id']]);
         // Gleichnamige ältere Datei wird ersetzt.
         foreach (Db::all('SELECT * FROM files WHERE gallery_id = ? AND name = ? AND id != ? AND status != "uploading"',
             [$file['gallery_id'], $file['name'], $file['id']]) as $old) {

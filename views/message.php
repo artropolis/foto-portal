@@ -6,11 +6,11 @@
   <p><?= e($message) ?></p>
   <?php if (!empty($home)): ?>
   <div class="homelinks">
-    <a class="btn primary" href="<?= e(HOMEPAGE) ?>"><?= e(homepage_label()) ?> ↗</a>
+    <a class="btn primary" href="<?= e(HOMEPAGE) ?>"><?= e(homepage_label()) ?></a>
     <a class="btn" href="/admin"><?= is_admin() ? 'Zur Verwaltung' : 'Anmelden' ?></a>
   </div>
   <?php else: ?>
-  <p><a class="muted" href="<?= e(HOMEPAGE) ?>"><?= e(homepage_label()) ?> ↗</a></p>
+  <p><a class="muted" href="<?= e(HOMEPAGE) ?>"><?= e(homepage_label()) ?></a></p>
   <?php endif ?>
 </main>
 </body>

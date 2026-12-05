@@ -21,7 +21,7 @@
     <li><a href="/admin/client/<?= (int) $c['id'] ?>">
       <span class="meta">
         <strong><?= e($c['name']) ?></strong>
-        <span class="muted"><?= (int) $c['n'] ?> Galerien<?= $c['people'] ? ' · ' . e($c['people']) : ' · noch keine Personen' ?></span>
+        <span class="muted"><?= (int) $c['n'] ?> Galerien<?= $c['people'] ? ', ' . e($c['people']) : ', noch keine Personen' ?></span>
       </span>
     </a></li>
   <?php endforeach ?>

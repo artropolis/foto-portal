@@ -27,6 +27,10 @@ Offen: RAW-Entwicklung für Drohnen-DNG.
 
 Wiederherstellen: Artefakt des gewünschten Tages unter Actions → Sicherung herunterladen, entpacken und als `data/portal.sqlite` auf den Server legen. Vorher die Dateien `portal.sqlite-wal` und `portal.sqlite-shm` dort löschen.
 
+## Gestaltung
+
+Schwarzer Rahmen (Kopf, Seitenmenü) um einen hellen bzw. im Dunkelmodus dunklen Leuchttisch. Schrift Archivo, selbst gehostet (OFL, Lizenz liegt bei). Keine Schatten, keine abgerundeten Karten, keine farbigen Randstreifen an Kästen. Magenta nur für die wichtigste Aktion der Seite.
+
 ## Lokal testen
 
     php -S 127.0.0.1:8765 -t public public/index.php

@@ -33,7 +33,7 @@ $siblings = $client ? galleries_with_stats('g.client_id = ?', [$client['id']]) :
     <b><?= e($g['title']) ?></b>
   </nav>
   <?php if ($g['watermark'] && is_admin()): ?><a class="btn ghost wz" href="/g/<?= e($g['slug']) ?><?= isset($_GET['wz']) ? '' : '?wz=1' ?>"><?= isset($_GET['wz']) ? 'Ohne Wasserzeichen ansehen' : 'Mit Wasserzeichen ansehen' ?></a><?php endif ?>
-  <a class="btn ghost" href="<?= e(HOMEPAGE) ?>" target="_blank" rel="noopener"><?= e(homepage_label()) ?> ↗</a>
+  <a class="btn ghost" href="<?= e(HOMEPAGE) ?>" target="_blank" rel="noopener"><?= e(homepage_label()) ?></a>
 </header>
 <div class="shell">
 <aside class="side">
@@ -43,7 +43,7 @@ $siblings = $client ? galleries_with_stats('g.client_id = ?', [$client['id']]) :
   <?php if ($mayDownload && $files): ?>
   <form id="zipform" method="post" action="/g/<?= e($g['slug']) ?>/zip" hidden><input type="hidden" name="tokens" id="ziptokens"><input type="hidden" name="raw" id="zipraw"></form>
   <div class="dl">
-    <button class="btn primary big" id="dl-all"></button>
+    <button class="btn primary" id="dl-all"></button>
     <button class="btn primary" id="dl-sel" hidden></button>
     <button class="btn ghost" id="dl-clear" hidden>Auswahl aufheben</button>
     <label class="check" id="dl-rawbox" hidden><input type="checkbox" id="dl-raw"> RAW-Dateien mitladen</label>
@@ -56,15 +56,25 @@ $siblings = $client ? galleries_with_stats('g.client_id = ?', [$client['id']]) :
     <h2>Filter</h2>
     <div class="filters" id="filters">
       <button class="btn on" data-f="all">Alle Bilder</button>
-      <button class="btn" data-f="mine">♥ Meine Favoriten</button>
-      <button class="btn" data-f="fav">♥ Alle Favoriten</button>
-      <button class="btn" data-f="block">⊘ Gesperrt</button>
-      <button class="btn" data-f="cmt">✎ Mit Kommentar</button>
+      <button class="btn" data-f="mine">Meine Favoriten</button>
+      <button class="btn" data-f="fav">Favoriten von allen</button>
+      <button class="btn" data-f="block">Gesperrt</button>
+      <button class="btn" data-f="cmt">Mit Kommentar</button>
     </div>
   </div>
   <div class="side-sec">
     <h2>Abstimmen als</h2>
     <span class="who" id="who"></span>
+  </div>
+  <?php endif ?>
+
+  <?php if (count($items) > 1): $wzq = isset($_GET['wz']) ? '&wz=1' : ''; ?>
+  <div class="side-sec">
+    <h2>Sortierung</h2>
+    <div class="seg">
+      <a class="btn<?= $sort === 'time' ? ' on' : '' ?>" href="/g/<?= e($g['slug']) ?><?= $wzq ? '?wz=1' : '' ?>"<?= $sort === 'time' ? ' aria-current="true"' : '' ?>>Aufnahmezeit</a>
+      <a class="btn<?= $sort === 'name' ? ' on' : '' ?>" href="/g/<?= e($g['slug']) ?>?sort=name<?= $wzq ?>"<?= $sort === 'name' ? ' aria-current="true"' : '' ?>>Dateiname</a>
+    </div>
   </div>
   <?php endif ?>
 
@@ -141,6 +151,6 @@ window.FP = {
   thumb: <?= json_encode($marked ? 'tw' : 't') ?>
 };
 </script>
-<script src="/assets/gallery.js?v=10"></script>
+<script src="/assets/gallery.js?v=12"></script>
 </body>
 </html>

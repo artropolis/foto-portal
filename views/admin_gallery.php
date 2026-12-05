@@ -23,20 +23,22 @@ $bytes = array_sum(array_column($files, 'size'));
 <div class="shell">
 <aside class="side">
   <h1><?= e($g['title']) ?></h1>
-  <span class="muted"><span id="count"><?= count($files) ?></span> Dateien · <?= e(human_size((int) $bytes)) ?><?= $g['password_hash'] ? ' · Passwort' : '' ?></span>
+  <span class="muted"><span id="count"><?= count($files) ?></span> Dateien, <?= e(human_size((int) $bytes)) ?></span>
 
   <div class="side-acts">
-    <a class="btn" href="#settings" onclick="document.getElementById('settings').open=true"><span>⚙</span>Einstellungen</a>
-    <a class="btn" href="/g/<?= e($g['slug']) ?>" target="_blank" rel="noopener"><span>◉</span>Vorschau</a>
-    <button class="btn" id="copy" type="button"><span>↗</span><i id="copytext" style="font-style:normal">Link kopieren</i></button>
+    <a class="btn" href="#settings" onclick="document.getElementById('settings').open=true">Einstellen</a>
+    <a class="btn" href="/g/<?= e($g['slug']) ?>" target="_blank" rel="noopener">Vorschau</a>
+    <button class="btn" id="copy" type="button"><i id="copytext" style="font-style:normal">Link kopieren</i></button>
   </div>
   <input type="text" id="link" readonly value="<?= e($link) ?>" aria-label="Link zur Galerie" style="font-size:.8rem;margin-top:8px">
 
   <div class="dl">
-    <label class="btn primary big">↑ Dateien hochladen<input type="file" id="pick" multiple hidden></label>
+    <label class="btn primary">Dateien hochladen
+JPG, RAW, TIFF, Video<input type="file" id="pick" multiple hidden></label>
     <?php if ($files): ?>
     <form method="post" action="/g/<?= e($g['slug']) ?>/zip"><input type="hidden" name="raw" value="1">
-      <button class="btn">↓ Alle <?= count($files) ?> Dateien herunterladen</button></form>
+      <button class="btn">Alle <?= count($files) ?> Dateien herunterladen
+<?= e(human_size((int) $bytes)) ?> als ZIP</button></form>
     <?php endif ?>
   </div>
 
@@ -51,8 +53,13 @@ $bytes = array_sum(array_column($files, 'size'));
   </details>
 
   <div class="side-sec">
-    <h2>Status</h2>
-    <span class="muted">Abstimmung <?= $g['voting'] ? 'an' : 'aus' ?> · Wasserzeichen <?= $g['watermark'] ? 'an' : 'aus' ?> · Download <?= $g['allow_download'] ? 'erlaubt' : 'gesperrt' ?></span>
+    <h2>So ist die Galerie eingestellt</h2>
+    <div class="facts">
+      <div>Abstimmung <b><?= $g['voting'] ? 'an' : 'aus' ?></b></div>
+      <div>Wasserzeichen <b><?= $g['watermark'] ? 'an' : 'aus' ?></b></div>
+      <div>Download <b><?= $g['allow_download'] ? 'erlaubt' : 'gesperrt' ?></b></div>
+      <div>Passwort <b><?= $g['password_hash'] ? 'ja' : 'nein' ?></b></div>
+    </div>
   </div>
 </aside>
 <main class="main">
@@ -95,7 +102,7 @@ $bytes = array_sum(array_column($files, 'size'));
         <td><?php if ($f['w']): ?><img src="/f/<?= e($f['token']) ?>/t" alt="" loading="lazy"><?php endif ?></td>
         <td><?= e($f['name']) ?></td>
         <?php foreach ($people as $p): $mk = $v[$p['id']] ?? null; ?>
-        <td class="<?= e((string) $mk) ?>"><?= $mk === 'fav' ? '♥' : ($mk === 'block' ? '⊘' : '·') ?></td>
+        <td class="<?= e((string) $mk) ?>"><?= $mk === 'fav' ? '♥' : ($mk === 'block' ? '✕' : '–') ?></td>
         <?php endforeach ?>
         <td class="cmts"><?php $names = array_column($people, 'name', 'id'); foreach ($cm as [$cid, $pid, $body]): ?>
           <div><b><?= e($names[$pid] ?? '?') ?>:</b> <?= nl2br(e($body)) ?>

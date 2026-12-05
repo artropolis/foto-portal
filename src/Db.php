@@ -142,6 +142,18 @@ final class Db
                 . 'Sollten andere Mitglieder der Band oder Crew erkennbar sein, muss bei diesen angefragt werden.', 'SDP']);
             $pdo->exec('PRAGMA user_version = 7');
         }
+        if ($version < 8) {
+            // Aufnahmezeit je Datei (NULL = noch nicht gelesen, 0 = keine vorhanden); E-Mail-Adresse vorbelegen.
+            $pdo->exec('ALTER TABLE files ADD COLUMN taken_at INTEGER');
+            $mail = $pdo->query("SELECT v FROM settings WHERE k = 'admin_email'")->fetchColumn();
+            if ($mail === false || trim((string) $mail) === '') {
+                $pdo->prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v')
+                    ->execute(['admin_email', 'hallo@arne-mueseler.com']);
+                $pdo->prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v')
+                    ->execute(['notify_comments', '1']);
+            }
+            $pdo->exec('PRAGMA user_version = 8');
+        }
     }
 
     /** Schreibt eine in sich stimmige Kopie der Datenbank, auch während jemand gerade abstimmt. */

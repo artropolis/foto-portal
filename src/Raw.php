@@ -76,6 +76,82 @@ final class Raw
         return null;
     }
 
+    /** Aufnahmezeit aus den Kameradaten von JPG, CR2, CR3, DNG und verwandten Formaten. */
+    public static function takenAt(string $path): ?int
+    {
+        $fh = @fopen($path, 'rb');
+        if (!$fh) {
+            return null;
+        }
+        $head = (string) fread($fh, 4 << 20);
+        $bases = [];
+        if (substr($head, 4, 4) === 'ftyp') {
+            foreach (['CMT2', 'CMT1'] as $box) {
+                $p = strpos($head, $box);
+                if ($p !== false) {
+                    $bases[] = $p + 4;
+                }
+            }
+        } elseif (substr($head, 0, 2) === "\xFF\xD8") {
+            $p = strpos($head, "Exif\0\0");
+            if ($p !== false) {
+                $bases[] = $p + 6;
+            }
+        } else {
+            $bases[] = 0;
+        }
+        $found = null;
+        foreach ($bases as $base) {
+            $found = self::tiffDate($fh, $base);
+            if ($found) {
+                break;
+            }
+        }
+        fclose($fh);
+        return $found;
+    }
+
+    /** Liest gezielt einzelne Stellen der Datei; das Verzeichnis kann auch ganz am Ende liegen. */
+    private static function tiffDate($fh, int $base): ?int
+    {
+        $at = function (int $off, int $len) use ($fh): string {
+            if ($off < 0 || fseek($fh, $off) !== 0) {
+                return '';
+            }
+            return (string) fread($fh, $len);
+        };
+        $bo = $at($base, 2);
+        if ($bo !== 'II' && $bo !== 'MM') {
+            return null;
+        }
+        $le = $bo === 'II';
+        $u16 = fn(string $s, int $o) => $o + 2 <= strlen($s) ? unpack($le ? 'v' : 'n', $s, $o)[1] : 0;
+        $u32 = fn(string $s, int $o) => $o + 4 <= strlen($s) ? unpack($le ? 'V' : 'N', $s, $o)[1] : 0;
+        $read = function (int $ifd) use ($at, $base, $u16, $u32): array {
+            $out = [];
+            $count = min($u16($at($ifd, 2), 0), 300);
+            $table = $at($ifd + 2, $count * 12);
+            for ($i = 0; $i < $count; $i++) {
+                $tag = $u16($table, $i * 12);
+                $val = $u32($table, $i * 12 + 8);
+                if ($tag === 0x8769) {
+                    $out['sub'] = $base + $val;
+                } elseif (in_array($tag, [0x9003, 0x9004, 0x0132], true)) {
+                    $out[$tag] = $at($base + $val, 19);
+                }
+            }
+            return $out;
+        };
+        $ifd0 = $read($base + $u32($at($base + 4, 4), 0));
+        $sub = isset($ifd0['sub']) ? $read($ifd0['sub']) : [];
+        foreach ([$sub[0x9003] ?? null, $sub[0x9004] ?? null, $ifd0[0x9003] ?? null, $ifd0[0x9004] ?? null, $ifd0[0x0132] ?? null] as $s) {
+            if ($s && preg_match('/^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})$/', $s, $m) && (int) $m[1] > 1990) {
+                return mktime((int) $m[4], (int) $m[5], (int) $m[6], (int) $m[2], (int) $m[3], (int) $m[1]) ?: null;
+            }
+        }
+        return null;
+    }
+
     /** Ausrichtung aus den Aufnahmedaten (TIFF-Verzeichnis); bei CR3 liegt es im CMT1-Block. */
     private static function orientation(string $d): int
     {

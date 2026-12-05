@@ -140,8 +140,9 @@
     $('lb-block').classList.toggle('on', mine === 'block');
     var fav = names(it, 'fav'), bl = names(it, 'block'), parts = [];
     if (fav.length) parts.push('♥ ' + fav.join(', '));
-    if (bl.length) parts.push('⊘ gesperrt von ' + bl.join(', '));
-    $('lb-votes').textContent = parts.join('   ·   ');
+    if (bl.length) parts.push('Gesperrt von ' + bl.join(', '));
+    $('lb-votes').textContent = parts.join('     ');
+    lb.querySelector('.lb-stage').classList.toggle('blocked', bl.length > 0);
     var n = (comments[it.t] || []).length;
     $('lb-cmt').textContent = n ? 'Kommentare (' + n + ')' : 'Kommentieren';
     $('lb-cmt').classList.toggle('has', n > 0);
@@ -154,7 +155,7 @@
       var li = document.createElement('li'), who = document.createElement('b'), when = document.createElement('span');
       who.textContent = byId[c[1]] ? byId[c[1]].name : 'Unbekannt';
       var d = new Date(c[3] * 1000);
-      when.textContent = ' · ' + d.toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' });
+      when.textContent = ', ' + d.toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' });
       when.className = 'muted';
       var p = document.createElement('p');
       p.textContent = c[2];
@@ -281,7 +282,7 @@
     } else {
       var ph = document.createElement('span');
       ph.className = 'ph';
-      ph.textContent = it.n + ' · ' + it.s;
+      ph.textContent = it.n + ', ' + it.s;
       a.appendChild(ph);
     }
     if (it.k === 'video') {
@@ -330,11 +331,11 @@
       grid.children[i].classList.toggle('sel', !!picked[i]);
     });
     grid.classList.toggle('picking', n > 0);
-    $('dl-all').textContent = '↓ Alle ' + items.length + ' herunterladen · ' + fmt(all);
-    $('dl-all').className = n ? 'btn' : 'btn primary big';
+    $('dl-all').textContent = (items.length === 1 ? 'Bild herunterladen' : 'Alle ' + items.length + ' Bilder herunterladen') + '\n' + fmt(all) + ' als ZIP';
+    $('dl-all').className = n ? 'btn' : 'btn primary';
     $('dl-sel').hidden = $('dl-clear').hidden = !n;
-    $('dl-sel').className = 'btn primary big';
-    $('dl-sel').textContent = '↓ Auswahl laden (' + n + ') · ' + fmt(bytes);
+    $('dl-sel').className = 'btn primary';
+    $('dl-sel').textContent = 'Auswahl herunterladen\n' + n + (n === 1 ? ' Bild, ' : ' Bilder, ') + fmt(bytes);
     $('dl-info').textContent = n ? n + ' von ' + items.length + ' ausgewählt'
       : 'Haken auf den Bildern setzen, um nur eine Auswahl zu laden';
     if (current >= 0) {
@@ -378,7 +379,7 @@
     current = i;
     var it = items[i];
     readyBlob = null;
-    $('lb-name').textContent = it.n + '  ·  ' + (i + 1) + ' / ' + items.length;
+    $('lb-name').textContent = it.n + '     ' + (i + 1) + ' von ' + items.length;
     $('lb-note').textContent = it.w ? '' : 'Für diese Datei gibt es keine Vorschau (' + it.s + ').';
     stopVideo();
     if (it.k === 'video') {

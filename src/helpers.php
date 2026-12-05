@@ -349,3 +349,20 @@ function rich(string $text): string
     $html = preg_replace('/(?<![\w@.>-])(00|\+)\d[\d \/-]{6,}\d/', '<a href="tel:$0">$0</a>', $html) ?? $html;
     return nl2br($html);
 }
+
+/** Aufnahmezeit für ältere Dateien nachtragen und die Liste danach sortieren (ohne Zeit: ans Ende, nach Name). */
+function sort_files(array $files, string $sort): array
+{
+    $budget = 80;
+    foreach ($files as &$f) {
+        if ($f['taken_at'] === null && $budget-- > 0) {
+            $f['taken_at'] = Raw::takenAt(DATA_DIR . '/originals/' . $f['disk']) ?? 0;
+            Db::run('UPDATE files SET taken_at = ? WHERE id = ?', [$f['taken_at'], $f['id']]);
+        }
+    }
+    unset($f);
+    if ($sort === 'time') {
+        usort($files, fn($a, $b) => [(int) $a['taken_at'] ?: PHP_INT_MAX, mb_strtolower($a['name'])] <=> [(int) $b['taken_at'] ?: PHP_INT_MAX, mb_strtolower($b['name'])]);
+    }
+    return $files;
+}
