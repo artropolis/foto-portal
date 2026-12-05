@@ -570,6 +570,21 @@ if (isset($_GET['id'])) {
 $partPath = fn(array $f) => DATA_DIR . '/originals/' . $f['disk'] . '.part';
 
 switch ($path) {
+    case '/admin/api/upload/check':
+        // Vor dem Hochladen: Welche der gewählten Dateien liegen schon vollständig in der Galerie?
+        $in = json_decode(file_get_contents('php://input') ?: '', true) ?: [];
+        $have = [];
+        foreach (Db::all('SELECT name, size FROM files WHERE gallery_id = ? AND status = "ready"', [(int) ($in['gallery'] ?? 0)]) as $row) {
+            $have[$row['name'] . '|' . $row['size']] = true;
+        }
+        $done = [];
+        foreach (array_slice((array) ($in['files'] ?? []), 0, 5000) as $i => $f) {
+            if (isset($have[safe_name((string) ($f['n'] ?? '')) . '|' . (int) ($f['s'] ?? 0)])) {
+                $done[] = $i;
+            }
+        }
+        json_out(['done' => $done]);
+
     case '/admin/api/upload/start':
         $in = json_decode(file_get_contents('php://input') ?: '', true) ?: [];
         $g = Db::one('SELECT * FROM galleries WHERE id = ?', [(int) ($in['gallery'] ?? 0)]);
@@ -582,8 +597,15 @@ switch ($path) {
         if ($free !== false && $free < $size + (200 << 20)) {
             fail(507, 'Nicht genug Speicherplatz auf dem Server.');
         }
-        // Angefangenen Upload derselben Datei fortsetzen.
-        $f = Db::one('SELECT * FROM files WHERE gallery_id = ? AND name = ? AND size = ? AND status = "uploading"', [$g['id'], $name, $size]);
+        // Dieselbe Datei (Name und Größe) schon da? Fertige überspringen, angefangene fortsetzen.
+        $f = Db::one('SELECT * FROM files WHERE gallery_id = ? AND name = ? AND size = ?
+            ORDER BY CASE status WHEN "ready" THEN 0 WHEN "processing" THEN 1 ELSE 2 END LIMIT 1', [$g['id'], $name, $size]);
+        if ($f && $f['status'] === 'ready') {
+            json_out(['id' => (int) $f['id'], 'received' => $size, 'done' => true, 'file' => file_json($f)]);
+        }
+        if ($f && $f['status'] === 'processing') {
+            json_out(['id' => (int) $f['id'], 'received' => $size]);
+        }
         if (!$f) {
             $token = random_code(16);
             Db::run('INSERT INTO files (gallery_id, token, name, disk, size, kind, created_at) VALUES (?, ?, ?, "", ?, ?, ?)',

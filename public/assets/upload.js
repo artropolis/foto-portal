@@ -4,7 +4,8 @@
   var FP = window.FP;
   var $ = function (id) { return document.getElementById(id); };
   var list = $('files'), drop = $('drop'), pick = $('pick');
-  var queue = [], running = false, totalBytes = 0, doneBytes = 0, failed = 0;
+  var PARALLEL = 3;
+  var queue = [], running = 0, totalBytes = 0, doneBytes = 0, failed = 0, skipped = 0;
 
   function tile(f) {
     var li = document.createElement('li');
@@ -110,6 +111,7 @@
       id = r.id;
       pos = r.received;
       doneBytes += pos;
+      if (r.done) { item.already = true; return; }
       function next() {
         if (pos >= file.size) return;
         var end = Math.min(pos + CHUNK, file.size);
@@ -124,6 +126,7 @@
       }
       return next();
     }).then(function () {
+      if (item.already) { var skip = new Error('skip'); skip.skip = true; throw skip; }
       return retry(function () { return api('/admin/api/upload/finish?id=' + id, null); }, file.name);
     }).then(function () {
       progress(item, 'Vorschau …');
@@ -140,6 +143,10 @@
       addTile(r.file);
       item.li.className = 'done';
       progress(item, r.file.preview ? 'fertig' : 'fertig, ohne Vorschau');
+    }, function (e) {
+      if (!e.skip) throw e;
+      skipped++;
+      item.li.remove();
     });
   }
 
@@ -178,18 +185,28 @@
     if (text) item.li.lastChild.textContent = text;
     $('qbar').style.width = (totalBytes ? Math.min(100, doneBytes / totalBytes * 100) : 0) + '%';
     var left = queue.filter(function (q) { return !q.finished; }).length;
-    $('qstat').textContent = left ? 'noch ' + left + ' Datei' + (left === 1 ? '' : 'en') : '';
+    $('qstat').textContent = left ? 'noch ' + left + ' Datei' + (left === 1 ? '.' : 'en.') + already() : '';
   }
 
+  function already() {
+    return skipped ? ' ' + skipped + (skipped === 1 ? ' Datei war' : ' Dateien waren') + ' schon oben und wurden übersprungen.' : '';
+  }
+
+  // Bis zu drei Dateien gleichzeitig.
   function pump() {
-    if (running) return;
-    var item = queue.filter(function (q) { return !q.started; })[0];
-    if (!item) {
-      $('qtitle').textContent = failed ? 'Fertig, ' + failed + ' Datei(en) fehlgeschlagen' : 'Alle Dateien hochgeladen';
-      $('qstat').textContent = failed ? 'Dieselben Dateien erneut auswählen, um fortzusetzen.' : '';
-      return;
+    while (running < PARALLEL) {
+      var item = queue.filter(function (q) { return !q.started; })[0];
+      if (!item) break;
+      start(item);
     }
-    running = true;
+    if (!running && !queue.some(function (q) { return !q.finished; })) {
+      $('qtitle').textContent = failed ? 'Fertig, ' + failed + ' Datei(en) fehlgeschlagen' : 'Alle Dateien sind oben';
+      $('qstat').textContent = (failed ? 'Dieselben Dateien erneut auswählen, um fortzusetzen.' : '') + already();
+      $('qbar').style.width = '100%';
+    }
+  }
+  function start(item) {
+    running++;
     item.started = true;
     $('qtitle').textContent = 'Upload läuft';
     uploadOne(item).catch(function (e) {
@@ -198,18 +215,38 @@
       item.li.lastChild.textContent = e.message;
     }).then(function () {
       item.finished = true;
-      running = false;
+      running--;
       progress(item);
       pump();
     });
   }
 
+  // Erst in einem Rutsch fragen, was schon oben ist. Nur der Rest kommt in die Warteschlange.
   function add(files) {
+    files = Array.prototype.slice.call(files).filter(function (f) { return f.size > 0; });
     if (!files.length) return;
     $('queue').hidden = false;
-    if (!queue.some(function (q) { return !q.finished; })) { totalBytes = 0; doneBytes = 0; failed = 0; }
-    Array.prototype.slice.call(files).sort(function (a, b) { return a.name.localeCompare(b.name); }).forEach(function (f) {
-      if (!f.size) return;
+    if (!queue.some(function (q) { return !q.finished; })) { totalBytes = 0; doneBytes = 0; failed = 0; skipped = 0; $('qlist').textContent = ''; $('qbar').style.width = '0'; }
+    $('qtitle').textContent = 'Prüfe, was schon oben ist …';
+    api('/admin/api/upload/check', { gallery: FP.gallery, files: files.map(function (f) { return { n: f.name, s: f.size }; }) })
+      .then(function (r) { return r.done || []; }, function () { return []; })
+      .then(function (done) {
+        var have = {};
+        done.forEach(function (i) { have[i] = true; });
+        var rest = files.filter(function (f, i) { return !have[i]; });
+        skipped += files.length - rest.length;
+        if (!rest.length) {
+          $('qtitle').textContent = 'Alle ' + files.length + ' Dateien sind schon oben';
+          $('qstat').textContent = 'Es gab nichts hochzuladen.';
+          $('qbar').style.width = '100%';
+          return;
+        }
+        $('qstat').textContent = already();
+        enqueue(rest);
+      });
+  }
+  function enqueue(files) {
+    files.sort(function (a, b) { return a.name.localeCompare(b.name); }).forEach(function (f) {
       var li = document.createElement('li');
       var a = document.createElement('span'); a.textContent = f.name;
       var b = document.createElement('span'); b.textContent = 'wartet';
@@ -244,4 +281,12 @@
   });
 
   FP.files.forEach(function (f) { list.appendChild(tile(f)); });
+
+  // Dateien, die vollständig oben sind, deren Vorschau aber fehlt (Seite wurde vorher verlassen): jetzt nachholen.
+  var stuck = FP.files.filter(function (f) { return f.status === 'processing'; });
+  (function finishNext() {
+    var f = stuck.shift();
+    if (!f) return;
+    api('/admin/api/process?id=' + f.id, null).then(function (r) { addTile(r.file); }, function () {}).then(finishNext);
+  })();
 })();

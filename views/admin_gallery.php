@@ -182,6 +182,6 @@ window.FP = {
   files: <?= json_encode(array_map('file_json', $files), JSON_HEX_TAG | JSON_HEX_AMP) ?>
 };
 </script>
-<script src="/assets/upload.js?v=4"></script>
+<script src="/assets/upload.js?v=5"></script>
 </body>
 </html>
