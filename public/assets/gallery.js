@@ -30,10 +30,14 @@
     who.textContent = '';
     var b = document.createElement('button');
     b.className = 'linkbtn';
-    b.textContent = me ? 'Du bist ' + byId[me].name + ' · wechseln' : 'Namen wählen';
+    if (me) {
+      var nm = document.createElement('strong');
+      nm.textContent = byId[me].name + ' ';
+      who.appendChild(nm);
+    }
+    b.textContent = me ? 'wechseln' : 'Namen wählen';
     b.addEventListener('click', askWho);
     who.appendChild(b);
-    who.appendChild(document.createTextNode(' · '));
   }
   function askWho() {
     var list = $('whois-list');
@@ -326,13 +330,13 @@
       grid.children[i].classList.toggle('sel', !!picked[i]);
     });
     grid.classList.toggle('picking', n > 0);
-    $('dl-all').textContent = 'Alle laden (' + items.length + ' · ' + fmt(all) + ')';
-    $('dl-all').className = n ? 'btn' : 'btn primary';
+    $('dl-all').textContent = '↓ Alle ' + items.length + ' herunterladen · ' + fmt(all);
+    $('dl-all').className = n ? 'btn' : 'btn primary big';
     $('dl-sel').hidden = $('dl-clear').hidden = !n;
-    $('dl-sel').className = 'btn primary';
-    $('dl-sel').textContent = 'Auswahl laden (' + n + ' · ' + fmt(bytes) + ')';
+    $('dl-sel').className = 'btn primary big';
+    $('dl-sel').textContent = '↓ Auswahl laden (' + n + ') · ' + fmt(bytes);
     $('dl-info').textContent = n ? n + ' von ' + items.length + ' ausgewählt'
-      : 'Bilder antippen zum Ansehen, Haken setzen für eine Auswahl';
+      : 'Haken auf den Bildern setzen, um nur eine Auswahl zu laden';
     if (current >= 0) {
       $('lb-pick').classList.toggle('on', !!picked[current]);
       $('lb-pick').textContent = picked[current] ? '✓ Ausgewählt' : 'Auswählen';
@@ -554,6 +558,7 @@
     document.addEventListener('contextmenu', function (e) { if (e.target.tagName === 'IMG') e.preventDefault(); });
   }
 
+  if (window.innerWidth <= 900 && $('sidenav')) $('sidenav').removeAttribute('open');
   refresh();
   if (voting) {
     showWho();

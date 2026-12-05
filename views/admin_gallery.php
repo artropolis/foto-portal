@@ -7,20 +7,57 @@ $byToken = [];
 foreach ($files as $f) { $byToken[$f['token']] = $f; }
 ?>
 <body>
+<?php
+$gclient = $g['client_id'] ? Db::one('SELECT * FROM clients WHERE id = ?', [$g['client_id']]) : null;
+$siblings = $gclient ? galleries_with_stats('g.client_id = ?', [$gclient['id']]) : galleries_with_stats('g.client_id IS NULL');
+$bytes = array_sum(array_column($files, 'size'));
+?>
 <header class="bar">
-  <?= logo() ?><a class="brand grow" href="<?= e($back) ?>">← Zurück</a>
-  <a class="btn ghost" href="/g/<?= e($g['slug']) ?>" target="_blank" rel="noopener">Kundenansicht</a>
+  <?= logo() ?>
+  <nav class="crumbs" aria-label="Pfad">
+    <a href="/admin">Kunden</a><i>/</i>
+    <?php if ($gclient): ?><a href="/admin/client/<?= (int) $gclient['id'] ?>"><?= e($gclient['name']) ?></a><i>/</i><?php endif ?>
+    <b><?= e($g['title']) ?></b>
+  </nav>
 </header>
-<main class="wrap">
+<div class="shell">
+<aside class="side">
   <h1><?= e($g['title']) ?></h1>
-  <div class="linkbox">
-    <input type="text" id="link" readonly value="<?= e($link) ?>">
-    <button class="btn" id="copy" type="button">Link kopieren</button>
+  <span class="muted"><span id="count"><?= count($files) ?></span> Dateien · <?= e(human_size((int) $bytes)) ?><?= $g['password_hash'] ? ' · Passwort' : '' ?></span>
+
+  <div class="side-acts">
+    <a class="btn" href="#settings" onclick="document.getElementById('settings').open=true"><span>⚙</span>Einstellungen</a>
+    <a class="btn" href="/g/<?= e($g['slug']) ?>" target="_blank" rel="noopener"><span>◉</span>Vorschau</a>
+    <button class="btn" id="copy" type="button"><span>↗</span><i id="copytext" style="font-style:normal">Link kopieren</i></button>
+  </div>
+  <input type="text" id="link" readonly value="<?= e($link) ?>" aria-label="Link zur Galerie" style="font-size:.8rem;margin-top:8px">
+
+  <div class="dl">
+    <label class="btn primary big">↑ Dateien hochladen<input type="file" id="pick" multiple hidden></label>
+    <?php if ($files): ?>
+    <form method="post" action="/g/<?= e($g['slug']) ?>/zip"><input type="hidden" name="raw" value="1">
+      <button class="btn">↓ Alle <?= count($files) ?> Dateien herunterladen</button></form>
+    <?php endif ?>
   </div>
 
+  <details class="side-sec" open>
+    <summary><?= $gclient ? e($gclient['name']) : 'Ohne Kunde' ?></summary>
+    <ul class="nav">
+      <li><a class="up" href="<?= e($back) ?>"><span>← <?= $gclient ? 'Zum Kunden' : 'Zur Übersicht' ?></span><span></span></a></li>
+      <?php foreach ($siblings as $sg): ?>
+      <li><a href="/admin/gallery/<?= (int) $sg['id'] ?>"<?= (int) $sg['id'] === (int) $g['id'] ? ' class="on" aria-current="page"' : '' ?>><span><?= e($sg['title']) ?></span><span><?= (int) $sg['n'] ?></span></a></li>
+      <?php endforeach ?>
+    </ul>
+  </details>
+
+  <div class="side-sec">
+    <h2>Status</h2>
+    <span class="muted">Abstimmung <?= $g['voting'] ? 'an' : 'aus' ?> · Wasserzeichen <?= $g['watermark'] ? 'an' : 'aus' ?> · Download <?= $g['allow_download'] ? 'erlaubt' : 'gesperrt' ?></span>
+  </div>
+</aside>
+<main class="main">
   <div id="drop" class="drop">
-    <p><strong>Dateien hierher ziehen</strong> oder</p>
-    <label class="btn primary">Dateien auswählen<input type="file" id="pick" multiple hidden></label>
+    <p><strong>Dateien hierher ziehen</strong> oder links „Dateien hochladen“ wählen</p>
     <p class="muted">JPG, CR2, CR3, DNG, TIFF, Video. Abgebrochene Uploads werden beim erneuten Auswählen fortgesetzt.</p>
   </div>
   <div id="queue" class="queue" hidden>
@@ -29,12 +66,13 @@ foreach ($files as $f) { $byToken[$f['token']] = $f; }
     <ul id="qlist"></ul>
   </div>
 
-  <div class="row"><h2><span id="count"><?= count($files) ?></span> Dateien</h2></div>
+  <div class="row"><h2>Dateien</h2></div>
   <ul id="files" class="tiles"></ul>
 
   <?php if ($people): ?>
+  <section class="panel" style="margin-top:26px">
   <div class="row"><h2>Favoriten, Sperren und Kommentare</h2><span class="muted" id="vcount"></span></div>
-  <div class="filters" id="vfilters">
+  <div class="filters h" id="vfilters">
     <button class="btn on" data-f="any">Alle markierten</button>
     <button class="btn" data-f="fav">Favoriten</button>
     <button class="btn" data-f="allfav">Favorit von allen</button>
@@ -94,9 +132,10 @@ foreach ($files as $f) { $byToken[$f['token']] = $f; }
     show('any');
   })();
   </script>
+  </section>
   <?php endif ?>
 
-  <details class="settings"<?= isset($_GET['saved']) ? ' open' : '' ?>>
+  <details class="settings panel" id="settings" style="margin-top:26px"<?= isset($_GET['saved']) ? ' open' : '' ?>>
     <summary>Einstellungen</summary>
     <?php if (isset($_GET['saved'])): ?><p class="ok">Gespeichert.</p><?php endif ?>
     <form method="post" action="/admin/gallery/<?= (int) $g['id'] ?>/save">
@@ -129,6 +168,7 @@ foreach ($files as $f) { $byToken[$f['token']] = $f; }
     </form>
   </details>
 </main>
+</div>
 <script>
 window.FP = {
   gallery: <?= (int) $g['id'] ?>,
@@ -136,6 +176,6 @@ window.FP = {
   files: <?= json_encode(array_map('file_json', $files), JSON_HEX_TAG | JSON_HEX_AMP) ?>
 };
 </script>
-<script src="/assets/upload.js?v=3"></script>
+<script src="/assets/upload.js?v=4"></script>
 </body>
 </html>

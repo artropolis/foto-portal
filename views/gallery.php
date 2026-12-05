@@ -21,42 +21,71 @@ foreach ($files as $f) {
 }
 ?>
 <body class="client<?= $mayDownload ? '' : ' nodl' ?>">
+<?php
+$open = $g['voting'] && $client && $client['open_names'];
+$votingUi = ($people || $open) && $files;
+$siblings = $client ? galleries_with_stats('g.client_id = ?', [$client['id']]) : [];
+?>
 <header class="bar">
-  <?php if ($client): ?><?= logo(false, $client) ?><a class="brand grow" href="/c/<?= e($client['slug']) ?>">← <?= e($client['name']) ?></a>
-  <?php else: ?><?= logo(false, $client) ?><?php endif ?>
+  <?= logo(false, $client) ?>
+  <nav class="crumbs" aria-label="Pfad">
+    <?php if ($client): ?><a href="/c/<?= e($client['slug']) ?>"><?= e($client['name']) ?></a><i>/</i><?php endif ?>
+    <b><?= e($g['title']) ?></b>
+  </nav>
   <?php if ($g['watermark'] && is_admin()): ?><a class="btn ghost wz" href="/g/<?= e($g['slug']) ?><?= isset($_GET['wz']) ? '' : '?wz=1' ?>"><?= isset($_GET['wz']) ? 'Ohne Wasserzeichen ansehen' : 'Mit Wasserzeichen ansehen' ?></a><?php endif ?>
-  <span class="muted"><span id="who"></span><?= count($items) ?> <?= count($items) === 1 ? 'Bild' : 'Bilder' ?></span>
+  <a class="btn ghost" href="<?= e(HOMEPAGE) ?>" target="_blank" rel="noopener"><?= e(homepage_label()) ?> ↗</a>
 </header>
-<main class="wrap wide">
+<div class="shell">
+<aside class="side">
   <h1><?= e($g['title']) ?></h1>
-  <?php $noticeText = notice_for($g, $client); $noticeVoting = $g['voting'] && ($people || ($client && $client['open_names'])); require __DIR__ . '/_notice.php'; ?>
-  <?php if (!$files): ?><p class="muted">In dieser Galerie liegen noch keine Bilder.</p><?php endif ?>
-  <?php $open = $g['voting'] && $client && $client['open_names']; if (($people || $open) && $files): ?>
-  <div class="filters" id="filters">
-    <button class="btn on" data-f="all">Alle</button>
-    <button class="btn" data-f="mine">Meine Favoriten</button>
-    <button class="btn" data-f="fav">Alle Favoriten</button>
-    <button class="btn" data-f="block">Gesperrt</button>
-    <button class="btn" data-f="cmt">Mit Kommentar</button>
+  <span class="muted"><?= count($items) ?> <?= count($items) === 1 ? 'Bild' : 'Bilder' ?></span>
+
+  <?php if ($mayDownload && $files): ?>
+  <form id="zipform" method="post" action="/g/<?= e($g['slug']) ?>/zip" hidden><input type="hidden" name="tokens" id="ziptokens"><input type="hidden" name="raw" id="zipraw"></form>
+  <div class="dl">
+    <button class="btn primary big" id="dl-all"></button>
+    <button class="btn primary" id="dl-sel" hidden></button>
+    <button class="btn ghost" id="dl-clear" hidden>Auswahl aufheben</button>
+    <label class="check" id="dl-rawbox" hidden><input type="checkbox" id="dl-raw"> RAW-Dateien mitladen</label>
+    <span id="dl-info" class="muted">Haken auf den Bildern setzen, um nur eine Auswahl zu laden</span>
   </div>
   <?php endif ?>
+
+  <?php if ($votingUi): ?>
+  <div class="side-sec">
+    <h2>Filter</h2>
+    <div class="filters" id="filters">
+      <button class="btn on" data-f="all">Alle Bilder</button>
+      <button class="btn" data-f="mine">♥ Meine Favoriten</button>
+      <button class="btn" data-f="fav">♥ Alle Favoriten</button>
+      <button class="btn" data-f="block">⊘ Gesperrt</button>
+      <button class="btn" data-f="cmt">✎ Mit Kommentar</button>
+    </div>
+  </div>
+  <div class="side-sec">
+    <h2>Abstimmen als</h2>
+    <span class="who" id="who"></span>
+  </div>
+  <?php endif ?>
+
+  <?php if (count($siblings) > 1): ?>
+  <details class="side-sec" id="sidenav" open>
+    <summary><?= e($client['name']) ?></summary>
+    <ul class="nav">
+      <?php foreach ($siblings as $sg): ?>
+      <li><a href="/g/<?= e($sg['slug']) ?>"<?= (int) $sg['id'] === (int) $g['id'] ? ' class="on" aria-current="page"' : '' ?>><span><?= e($sg['title']) ?></span><span><?= (int) $sg['n'] ?></span></a></li>
+      <?php endforeach ?>
+    </ul>
+  </details>
+  <?php endif ?>
+</aside>
+<main class="main">
+  <?php $noticeText = notice_for($g, $client); $noticeVoting = $g['voting'] && ($people || $open); require __DIR__ . '/_notice.php'; ?>
+  <?php if (!$files): ?><p class="muted">In dieser Galerie liegen noch keine Bilder.</p><?php endif ?>
   <div id="grid" class="grid"></div>
+  <?php require __DIR__ . '/_foot.php'; ?>
 </main>
-<?php require __DIR__ . '/_foot.php'; ?>
-<?php if ($mayDownload && $files): ?>
-<form id="zipform" method="post" action="/g/<?= e($g['slug']) ?>/zip" hidden><input type="hidden" name="tokens" id="ziptokens"><input type="hidden" name="raw" id="zipraw"></form>
-<div class="dlbar">
-  <span class="dl-left">
-    <span id="dl-info" class="muted">Bilder antippen zum Ansehen, Haken setzen für eine Auswahl</span>
-    <label class="check" id="dl-rawbox" hidden><input type="checkbox" id="dl-raw"> RAW-Dateien mitladen</label>
-  </span>
-  <span class="dl-actions">
-    <button class="btn ghost" id="dl-clear" hidden>Auswahl aufheben</button>
-    <button class="btn" id="dl-sel" hidden></button>
-    <button class="btn primary" id="dl-all"></button>
-  </span>
 </div>
-<?php endif ?>
 
 <div id="whois" class="whois" hidden>
   <div class="card">
@@ -112,6 +141,6 @@ window.FP = {
   thumb: <?= json_encode($marked ? 'tw' : 't') ?>
 };
 </script>
-<script src="/assets/gallery.js?v=8"></script>
+<script src="/assets/gallery.js?v=10"></script>
 </body>
 </html>

@@ -238,8 +238,9 @@
     (navigator.clipboard ? navigator.clipboard.writeText(input.value) : Promise.reject()).catch(function () {
       document.execCommand('copy');
     });
-    $('copy').textContent = 'Kopiert';
-    setTimeout(function () { $('copy').textContent = 'Link kopieren'; }, 1500);
+    var label = $('copytext') || $('copy');
+    label.textContent = 'Kopiert';
+    setTimeout(function () { label.textContent = 'Link kopieren'; }, 1500);
   });
 
   FP.files.forEach(function (f) { list.appendChild(tile(f)); });
