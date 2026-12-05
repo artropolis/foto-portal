@@ -181,6 +181,10 @@ final class Db
                 PRAGMA user_version = 10;
             ');
         }
+        if ($version < 11) {
+            // Unter „Jemand anderes“ selbst eingetragene Personen: stimmen mit ab, stehen aber nicht in der Namensliste.
+            $pdo->exec('ALTER TABLE people ADD COLUMN extra INTEGER NOT NULL DEFAULT 0; PRAGMA user_version = 11;');
+        }
     }
 
     /** Schreibt eine in sich stimmige Kopie der Datenbank, auch während jemand gerade abstimmt. */

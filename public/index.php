@@ -162,8 +162,8 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join|/comment|/who|
         json_out(['comments' => comments_of((int) $g['id'], (int) $f['id'])]);
     }
     if (($m[2] ?? '') === '/join') {
-        // Offene Namensabfrage: Name eintragen, vorhandene Namen werden wiederverwendet.
-        if (!$isPost || !$client || !$client['open_names']) {
+        // Namen selbst eintragen: bei offener Abfrage oder unter „Jemand anderes“. Vorhandene Namen werden wiederverwendet.
+        if (!$isPost || !$client) {
             fail(403, 'Nicht erlaubt.');
         }
         check_csrf();
@@ -177,7 +177,7 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join|/comment|/who|
             if (count($people) >= 300) {
                 fail(400, 'Es sind bereits zu viele Namen eingetragen.');
             }
-            Db::run('INSERT INTO people (client_id, name) VALUES (?, ?)', [$client['id'], $name]);
+            Db::run('INSERT INTO people (client_id, name, extra) VALUES (?, ?, ?)', [$client['id'], $name, $client['open_names'] ? 0 : 1]);
             $p = ['id' => (int) Db::pdo()->lastInsertId(), 'name' => $name, 'created' => true];
         }
         set_cookie('fpw' . (int) $client['id'], (string) $p['id']);

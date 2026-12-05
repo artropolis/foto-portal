@@ -18,7 +18,7 @@
     <?php foreach ($people as $p): ?>
     <form method="post" action="/admin/client/<?= (int) $c['id'] ?>/people/delete" onsubmit="return confirm('<?= e(addslashes($p['name'])) ?> entfernen? Alle Markierungen dieser Person werden gelöscht.')">
       <input type="hidden" name="csrf" value="<?= e(csrf()) ?>"><input type="hidden" name="person" value="<?= (int) $p['id'] ?>">
-      <span class="chip"><?= e($p['name']) ?><button title="Entfernen" aria-label="<?= e($p['name']) ?> entfernen">✕</button></span>
+      <span class="chip<?= !empty($p['extra']) ? ' extra' : '' ?>" title="<?= !empty($p['extra']) ? 'selbst unter „Jemand anderes“ eingetragen' : '' ?>"><?= e($p['name']) ?><?= !empty($p['extra']) ? ' <small>selbst eingetragen</small>' : '' ?><button title="Entfernen" aria-label="<?= e($p['name']) ?> entfernen">✕</button></span>
     </form>
     <?php endforeach ?>
     <?php if (!$people): ?><span class="muted"><?= $c['open_names'] ? 'Noch niemand eingetragen. Namen erscheinen hier, sobald jemand abstimmt.' : 'Noch niemand angelegt. Ohne Personen gibt es keine Favoriten und Sperren.' ?></span><?php endif ?>

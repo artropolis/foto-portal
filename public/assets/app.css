@@ -298,3 +298,4 @@ h2.gap-s{margin:28px 0 10px}
 .votes.log-sum th:nth-child(2),.votes.log-sum td:nth-child(2){width:auto}
 .votes.log-sum td:first-child{width:30%}
 .votes.log td:nth-child(5){white-space:nowrap;font-size:.84rem}
+.chip small{color:var(--muted);font-weight:400;margin-left:4px}

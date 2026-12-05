@@ -23,7 +23,7 @@
   var KEY = 'fp-person-' + FP.client;
   var guest = FP.guest || '';
   // Modus der Namensabfrage: feste Namen, freie Eingabe mit Abstimmung, oder nur Name ohne Abstimmung.
-  var MODE = people.length && !FP.open ? 'people' : (FP.open ? 'open' : 'guest');
+  var MODE = FP.open ? 'open' : (people.some(function (p) { return !+p.extra; }) ? 'people' : (people.length ? 'open' : 'guest'));
   function remember(id) { try { if (id) localStorage.setItem(KEY, id); else localStorage.removeItem(KEY); } catch (e) {} }
   if (FP.serverMe && byId[FP.serverMe]) {
     me = FP.serverMe;
@@ -96,6 +96,7 @@
     list.textContent = '';
     if (MODE === 'people') {
       people.forEach(function (p) {
+        if (+p.extra && p.id !== me) return;
         var b = document.createElement('button');
         b.className = 'btn' + (p.id === me ? ' primary' : '');
         b.textContent = p.name;
@@ -108,7 +109,7 @@
       });
       other.hidden = false;
       form.hidden = true;
-      note.textContent = 'Wähle deinen Namen, um Favoriten zu markieren und Fotos zu sperren. Unter „Jemand anderes“ kannst du dir die Galerie mit deinem Namen ansehen und herunterladen, aber nicht abstimmen.';
+      note.textContent = 'Wähle deinen Namen. Steht er nicht dabei, trag ihn unter „Jemand anderes“ selbst ein. Danach kannst du Favoriten markieren, Fotos sperren und herunterladen.';
     } else {
       other.hidden = true;
       form.hidden = false;
@@ -134,9 +135,9 @@
     if (name.length < 2) { $('whois-name').focus(); return; }
     var btn = this.querySelector('button');
     btn.disabled = true;
-    if (MODE === 'open') {
+    if (MODE === 'open' || MODE === 'people') {
       post('/join', { name: name }).then(function (j) {
-        if (!byId[j.person.id]) setPeople(people.concat([j.person]));
+        if (!byId[j.person.id]) setPeople(people.concat([{ id: j.person.id, name: j.person.name, extra: MODE === 'people' ? 1 : 0 }]));
         me = j.person.id; guest = ''; remember(me);
         done();
       }).catch(function (err) { alert(err.message || 'Der Name konnte nicht gespeichert werden.'); })

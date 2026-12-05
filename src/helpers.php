@@ -215,7 +215,7 @@ function galleries_with_stats(string $where, array $params = [], bool $trashed =
 
 function people_of(?int $clientId): array
 {
-    return $clientId ? Db::all('SELECT id, name FROM people WHERE client_id = ? ORDER BY name COLLATE NOCASE', [$clientId]) : [];
+    return $clientId ? Db::all('SELECT id, name, extra FROM people WHERE client_id = ? ORDER BY extra, name COLLATE NOCASE', [$clientId]) : [];
 }
 
 /** @return array<string, list<array{0:int,1:string}>> Stimmen je Datei-Kennung */
