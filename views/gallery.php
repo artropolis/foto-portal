@@ -62,8 +62,10 @@ $siblings = $client ? galleries_with_stats('g.client_id = ?', [$client['id']]) :
       <button class="btn" data-f="cmt">Mit Kommentar</button>
     </div>
   </div>
+  <?php endif ?>
+  <?php if ($files): ?>
   <div class="side-sec">
-    <h2>Abstimmen als</h2>
+    <h2>Du bist</h2>
     <span class="who" id="who"></span>
   </div>
   <?php endif ?>
@@ -98,15 +100,17 @@ $siblings = $client ? galleries_with_stats('g.client_id = ?', [$client['id']]) :
 </div>
 
 <div id="whois" class="whois" hidden>
-  <div class="card">
-    <h1>Wer bist du?</h1>
-    <p class="muted">Damit deine Favoriten und Sperren unter deinem Namen gespeichert werden.</p>
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="whois-title">
+    <h1 id="whois-title">Wer bist du?</h1>
     <div id="whois-list" class="whois-list"></div>
+    <button class="btn ghost" id="whois-other" hidden>Jemand anderes</button>
     <form id="whois-open" class="inline" hidden>
-      <input type="text" id="whois-name" placeholder="Dein Name" maxlength="40" autocomplete="name">
+      <input type="text" id="whois-name" placeholder="Dein Vor- und Nachname" maxlength="40" autocomplete="name">
       <button class="btn primary">Weiter</button>
     </form>
-    <button class="btn ghost" id="whois-skip">Jemand anderes (nur ansehen)</button>
+    <p class="muted whois-note" id="whois-note"></p>
+    <p class="muted whois-privacy">Dein Name wird zusammen mit deinen Aufrufen, Downloads und Markierungen gespeichert, damit <?= e(SITE_NAME) ?> nachvollziehen kann, wer welche Fotos nutzt.</p>
+    <button class="linkbtn" id="whois-cancel" hidden>Abbrechen</button>
   </div>
 </div>
 
@@ -145,6 +149,8 @@ window.FP = {
   client: <?= (int) $g['client_id'] ?>,
   csrf: <?= json_encode(csrf()) ?>,
   open: <?= $g['voting'] && !empty($client['open_names']) ? 'true' : 'false' ?>,
+  serverMe: <?= $mePerson && $people ? (int) $mePerson['id'] : 0 ?>,
+  guest: <?= json_encode($guest) ?>,
   people: <?= json_encode($people, JSON_HEX_TAG | JSON_HEX_AMP) ?>,
   votes: <?= json_encode((object) votes_of((int) $g['id']), JSON_HEX_TAG | JSON_HEX_AMP) ?>,
   comments: <?= json_encode((object) comments_of((int) $g['id']), JSON_HEX_TAG | JSON_HEX_AMP) ?>,
@@ -152,6 +158,6 @@ window.FP = {
   thumb: <?= json_encode($marked ? 'tw' : 't') ?>
 };
 </script>
-<script src="/assets/gallery.js?v=14"></script>
+<script src="/assets/gallery.js?v=15"></script>
 </body>
 </html>

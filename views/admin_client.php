@@ -2,6 +2,7 @@
 <body>
 <header class="bar">
   <?= logo() ?><a class="brand grow" href="/admin">← Kunden</a>
+  <a class="btn ghost" href="/admin/log?c=<?= (int) $c['id'] ?>">Protokoll</a>
   <a class="btn ghost" href="/c/<?= e($c['slug']) ?>" target="_blank" rel="noopener">Kundenansicht</a>
 </header>
 <main class="wrap">

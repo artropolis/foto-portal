@@ -21,85 +21,134 @@
   }
   setPeople(people);
   var KEY = 'fp-person-' + FP.client;
+  var guest = FP.guest || '';
+  // Modus der Namensabfrage: feste Namen, freie Eingabe mit Abstimmung, oder nur Name ohne Abstimmung.
+  var MODE = people.length && !FP.open ? 'people' : (FP.open ? 'open' : 'guest');
   function remember(id) { try { if (id) localStorage.setItem(KEY, id); else localStorage.removeItem(KEY); } catch (e) {} }
-  try { var saved = parseInt(localStorage.getItem(KEY), 10); if (byId[saved]) me = saved; } catch (e) {}
+  if (FP.serverMe && byId[FP.serverMe]) {
+    me = FP.serverMe;
+  } else if (!guest) {
+    try { var saved = parseInt(localStorage.getItem(KEY), 10); if (byId[saved]) { me = saved; post('/who', { person: me, silent: true }); } } catch (e) {}
+  }
+  function identified() { return !!(me || guest); }
+  function myName() { return me ? byId[me].name : guest; }
 
-  // Erklärt oben im Hinweis, was man mit seinem Namen tun kann, und wie man ihn nachträglich wählt.
+  function post(path, body) {
+    return fetch('/g/' + FP.slug + path, {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF': FP.csrf, 'Accept': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok || j.error) throw new Error(j.error || 'Fehler ' + r.status);
+        return j;
+      });
+    });
+  }
+
+  // Erklärt oben im Hinweis, was man mit seinem Namen tun kann.
   function showHint() {
     var box = $('vote-hint');
     if (!box) return;
     box.textContent = '';
     var link = document.createElement('button');
     link.className = 'linkbtn';
-    link.addEventListener('click', askWho);
+    link.addEventListener('click', function () { askWho(true); });
+    var b = document.createElement('b');
     if (me) {
-      var b = document.createElement('b');
       b.textContent = 'Du bist als ' + byId[me].name + ' dabei.';
       box.appendChild(b);
       box.appendChild(document.createTextNode(' Mit ♥ markierst du deine Favoriten. Mit ⊘ sperrst du Fotos, auf denen du dir nicht gefällst. Dein Wunsch ist dann für alle sichtbar hinterlegt, und das Foto lässt sich nicht mehr herunterladen. Was vorher schon veröffentlicht wurde, holt das nicht zurück. Beides kannst du jederzeit zurücknehmen. '));
       link.textContent = 'Nicht ' + byId[me].name + '? Namen wechseln';
     } else {
-      var n = document.createElement('b');
-      n.textContent = 'Du siehst dir die Galerie gerade nur an.';
-      box.appendChild(n);
-      box.appendChild(document.createTextNode(' Wenn du deinen Namen wählst, kannst du Favoriten markieren und Fotos sperren, auf denen du dir nicht gefällst. Dein Wunsch ist dann für alle sichtbar hinterlegt, und das Foto lässt sich nicht mehr herunterladen. '));
-      link.textContent = 'Jetzt Namen wählen';
+      b.textContent = 'Du schaust als ' + (guest || 'Gast') + ' zu.';
+      box.appendChild(b);
+      box.appendChild(document.createTextNode(' Favoriten und Sperren setzen nur die Personen, die zu diesem Auftrag gehören. Gehörst du dazu, wähle deinen Namen. '));
+      link.textContent = 'Namen wechseln';
     }
     box.appendChild(link);
   }
   function showWho() {
     showHint();
     var who = $('who');
-    if (!voting || !who) return;
+    if (!who) return;
     who.textContent = '';
-    var b = document.createElement('button');
-    b.className = 'linkbtn';
-    if (me) {
+    if (identified()) {
       var nm = document.createElement('strong');
-      nm.textContent = byId[me].name + ' ';
+      nm.textContent = myName() + ' ';
       who.appendChild(nm);
     }
-    b.textContent = me ? 'wechseln' : 'Namen wählen';
-    b.addEventListener('click', askWho);
+    var b = document.createElement('button');
+    b.className = 'linkbtn';
+    b.textContent = identified() ? 'wechseln' : 'Namen angeben';
+    b.addEventListener('click', function () { askWho(true); });
     who.appendChild(b);
   }
-  function askWho() {
-    var list = $('whois-list');
+  function done() {
+    $('whois').hidden = true;
+    $('whois-name').value = '';
+    showWho();
+    paintAll();
+  }
+  // Namensabfrage. Ohne Namen geht es nicht weiter; schließen lässt sie sich nur, wenn schon ein Name feststeht.
+  function askWho(changing) {
+    var list = $('whois-list'), form = $('whois-open'), other = $('whois-other'), note = $('whois-note');
     list.textContent = '';
-    people.forEach(function (p) {
-      var b = document.createElement('button');
-      b.className = 'btn' + (p.id === me ? ' primary' : '');
-      b.textContent = p.name;
-      b.addEventListener('click', function () { me = p.id; remember(me); $('whois').hidden = true; showWho(); paintAll(); });
-      list.appendChild(b);
-    });
-    $('whois-open').hidden = !FP.open;
-    $('whois-skip').textContent = FP.open ? 'Nur ansehen' : 'Jemand anderes (nur ansehen)';
+    if (MODE === 'people') {
+      people.forEach(function (p) {
+        var b = document.createElement('button');
+        b.className = 'btn' + (p.id === me ? ' primary' : '');
+        b.textContent = p.name;
+        b.addEventListener('click', function () {
+          me = p.id; guest = ''; remember(me);
+          post('/who', { person: me }).catch(function () {});
+          done();
+        });
+        list.appendChild(b);
+      });
+      other.hidden = false;
+      form.hidden = true;
+      note.textContent = 'Wähle deinen Namen, um Favoriten zu markieren und Fotos zu sperren. Unter „Jemand anderes“ kannst du dir die Galerie mit deinem Namen ansehen und herunterladen, aber nicht abstimmen.';
+    } else {
+      other.hidden = true;
+      form.hidden = false;
+      note.textContent = MODE === 'open'
+        ? 'Mit deinem Namen kannst du Favoriten markieren und Fotos sperren.'
+        : 'Bitte gib deinen Namen an, bevor du dir die Fotos ansiehst und herunterlädst.';
+      $('whois-name').value = guest || '';
+    }
+    $('whois-cancel').hidden = !(changing && identified());
     $('whois').hidden = false;
-    if (FP.open && !people.length) $('whois-name').focus();
+    if (!form.hidden && window.innerWidth > 700) $('whois-name').focus();
   }
-  if (voting) {
-    $('whois-skip').addEventListener('click', function () { $('whois').hidden = true; showHint(); });
-    $('whois-open').addEventListener('submit', function (e) {
-      e.preventDefault();
-      var name = $('whois-name').value.trim();
-      if (name.length < 2) { $('whois-name').focus(); return; }
-      fetch('/g/' + FP.slug + '/join', {
-        method: 'POST', credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF': FP.csrf, 'Accept': 'application/json' },
-        body: JSON.stringify({ name: name })
-      }).then(function (r) { return r.json(); }).then(function (j) {
-        if (!j.person) throw new Error(j.error || '');
+  $('whois-other').addEventListener('click', function () {
+    $('whois-other').hidden = true;
+    $('whois-open').hidden = false;
+    $('whois-name').value = guest || '';
+    $('whois-name').focus();
+  });
+  $('whois-cancel').addEventListener('click', function () { $('whois').hidden = true; });
+  $('whois-open').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var name = $('whois-name').value.trim().replace(/\s+/g, ' ');
+    if (name.length < 2) { $('whois-name').focus(); return; }
+    var btn = this.querySelector('button');
+    btn.disabled = true;
+    if (MODE === 'open') {
+      post('/join', { name: name }).then(function (j) {
         if (!byId[j.person.id]) setPeople(people.concat([j.person]));
-        me = j.person.id;
-        remember(me);
-        $('whois').hidden = true;
-        $('whois-name').value = '';
-        showWho();
-        paintAll();
-      }).catch(function (e) { alert(e.message || 'Der Name konnte nicht gespeichert werden.'); });
-    });
-  }
+        me = j.person.id; guest = ''; remember(me);
+        done();
+      }).catch(function (err) { alert(err.message || 'Der Name konnte nicht gespeichert werden.'); })
+        .then(function () { btn.disabled = false; });
+    } else {
+      post('/guest', { name: name }).then(function (j) {
+        guest = j.name; me = null; remember(null);
+        done();
+      }).catch(function (err) { alert(err.message || 'Der Name konnte nicht gespeichert werden.'); })
+        .then(function () { btn.disabled = false; });
+    }
+  });
 
   // ---------- Stimmen ----------
   function myMark(it) {
@@ -211,7 +260,7 @@
   }
   function sendComment(e) {
     e.preventDefault();
-    if (!me) { askWho(); return; }
+    if (!me) { askWho(true); return; }
     var it = items[current], idx = current, box = $('lb-cmttext'), body = box.value.trim();
     if (!body) return;
     box.disabled = true;
@@ -231,7 +280,7 @@
     }).then(function () { box.disabled = false; });
   }
   function vote(i, mark) {
-    if (!me) { askWho(); return; }
+    if (!me) { askWho(true); return; }
     var it = items[i], next = myMark(it) === mark ? null : mark;
     // Sofort anzeigen, bei Fehler zurücknehmen.
     var before = (votes[it.t] || []).slice();
@@ -284,7 +333,7 @@
     $('filters').addEventListener('click', function (e) {
       var f = e.target.dataset.f;
       if (!f) return;
-      if (f === 'mine' && !me) { askWho(); return; }
+      if (f === 'mine' && !me) { askWho(true); return; }
       filter = f;
       [].forEach.call(this.children, function (b) { b.classList.toggle('on', b.dataset.f === f); });
       applyFilter();
@@ -391,6 +440,7 @@
     refresh();
   }
   function zip(tokens) {
+    if (!identified()) { askWho(false); return; }
     $('zipraw').value = $('dl-raw').checked ? '1' : '';
     $('ziptokens').value = tokens.join(',');
     $('zipform').submit();
@@ -610,12 +660,12 @@
 
   if (window.innerWidth <= 900 && $('sidenav')) $('sidenav').removeAttribute('open');
   refresh();
+  showWho();
   if (voting) {
-    showWho();
     paintAll();
-    if (!me && items.length) askWho();
     setInterval(poll, 20000);
   }
+  if (!identified() && items.length) askWho(false);
   var start = parseInt(location.hash.slice(1), 10);
   if (start) open(start - 1);
 })();

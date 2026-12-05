@@ -435,3 +435,152 @@ function blocked_ids(array $g): array
     }
     return $ids;
 }
+
+const LOG_DAYS = 365;
+
+/** Anonyme Gerätekennung (Cookie), damit sich Einträge ohne Namen einem Gerät zuordnen lassen. */
+function device_id(): string
+{
+    static $id = null;
+    if ($id !== null) {
+        return $id;
+    }
+    $id = (string) ($_COOKIE['fpd'] ?? '');
+    if (!preg_match('/^[a-z0-9]{12}$/', $id)) {
+        $id = random_code(12);
+        if (!headers_sent()) {
+            setcookie('fpd', $id, ['expires' => time() + 400 * 86400, 'path' => '/', 'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+                'httponly' => true, 'samesite' => 'Lax']);
+        }
+    }
+    return $id;
+}
+
+function device_label(): string
+{
+    $ua = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
+    $os = match (true) {
+        str_contains($ua, 'iPhone') => 'iPhone',
+        str_contains($ua, 'iPad') => 'iPad',
+        str_contains($ua, 'Android') => (str_contains($ua, 'Mobile') ? 'Android-Handy' : 'Android-Tablet'),
+        str_contains($ua, 'Macintosh') => 'Mac',
+        str_contains($ua, 'Windows') => 'Windows',
+        str_contains($ua, 'Linux') => 'Linux',
+        default => 'Unbekannt',
+    };
+    $br = match (true) {
+        str_contains($ua, 'Edg/') => 'Edge',
+        str_contains($ua, 'Firefox') || str_contains($ua, 'FxiOS') => 'Firefox',
+        str_contains($ua, 'Chrome') || str_contains($ua, 'CriOS') => 'Chrome',
+        str_contains($ua, 'Safari') => 'Safari',
+        default => '',
+    };
+    return trim($os . ' ' . $br);
+}
+
+/** Person, die auf diesem Gerät für den Kunden gewählt wurde (Cookie, gegen die Datenbank geprüft). */
+function current_person(?array $client): ?array
+{
+    if (!$client) {
+        return null;
+    }
+    $pid = (int) ($_COOKIE['fpw' . (int) $client['id']] ?? 0);
+    return $pid ? Db::one('SELECT id, name FROM people WHERE id = ? AND client_id = ?', [$pid, $client['id']]) : null;
+}
+
+/**
+ * Eintrag ins Protokoll. Was du selbst angemeldet tust, wird nicht protokolliert.
+ * Fehler beim Protokollieren dürfen nie den eigentlichen Vorgang stören.
+ */
+function log_event(string $kind, ?array $g, ?array $client = null, ?array $file = null, string $detail = '', ?array $person = null): void
+{
+    if (is_admin()) {
+        return;
+    }
+    try {
+        $client ??= ($g && $g['client_id']) ? Db::one('SELECT * FROM clients WHERE id = ?', [$g['client_id']]) : null;
+        $person ??= current_person($client);
+        $name = $person['name'] ?? (current_guest() ?: null);
+        Db::run('INSERT INTO activity (at, client_id, gallery_id, file_id, person_id, person_name, file_name, device, device_label, kind, detail)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
+            time(), $client['id'] ?? null, $g['id'] ?? null, $file['id'] ?? null, $person['id'] ?? null, $name,
+            $file['name'] ?? null, device_id(), device_label(), $kind, mb_substr($detail, 0, 500),
+        ]);
+    } catch (Throwable $e) {
+        error_log('Protokoll: ' . $e->getMessage());
+    }
+}
+
+/** Seitenaufrufe nur einmal pro halbe Stunde und Gerät zählen. */
+function log_view(string $kind, ?array $g, ?array $client): void
+{
+    if (is_admin()) {
+        return;
+    }
+    $recent = Db::one('SELECT 1 FROM activity WHERE kind = ? AND device = ? AND COALESCE(gallery_id, 0) = ? AND COALESCE(client_id, 0) = ? AND at > ?',
+        [$kind, device_id(), (int) ($g['id'] ?? 0), (int) ($client['id'] ?? 0), time() - 1800]);
+    if (!$recent) {
+        log_event($kind, $g, $client);
+    }
+}
+
+function purge_old_log(): void
+{
+    Db::run('DELETE FROM activity WHERE at < ?', [time() - LOG_DAYS * 86400]);
+}
+
+const LOG_KINDS = [
+    'client_view' => 'Kundenübersicht geöffnet',
+    'view' => 'Galerie geöffnet',
+    'unlock' => 'Passwort eingegeben',
+    'unlock_fail' => 'Falsches Passwort',
+    'name' => 'Namen gewählt',
+    'name_new' => 'Namen neu eingetragen',
+    'fav' => 'Favorit gesetzt',
+    'unfav' => 'Favorit entfernt',
+    'block' => 'Gesperrt',
+    'unblock' => 'Sperre aufgehoben',
+    'comment' => 'Kommentiert',
+    'download' => 'Datei heruntergeladen',
+    'save' => 'Aufs Handy gesichert',
+    'play' => 'Video abgespielt',
+    'zip' => 'ZIP-Download gestartet',
+    'blocked_try' => 'Gesperrtes Foto angefragt',
+];
+
+/** Video-Wiedergabe: einmal pro Stunde, Gerät und Datei. */
+function log_view_file(string $kind, array $g, array $file): void
+{
+    if (is_admin()) {
+        return;
+    }
+    if (!Db::one('SELECT 1 FROM activity WHERE kind = ? AND device = ? AND file_id = ? AND at > ?', [$kind, device_id(), $file['id'], time() - 3600])) {
+        log_event($kind, $g, null, $file);
+    }
+}
+
+/** Name einer Person ohne Abstimmungsrecht („Jemand anderes“ oder Galerie ohne Abstimmung), aus dem Cookie. */
+function current_guest(): string
+{
+    $n = trim(rawurldecode((string) ($_COOKIE['fpg'] ?? '')));
+    return mb_strlen($n) >= 2 ? mb_substr($n, 0, 40) : '';
+}
+
+function set_cookie(string $name, string $value): void
+{
+    setcookie($name, $value, ['expires' => $value === '' ? time() - 3600 : time() + 400 * 86400, 'path' => '/',
+        'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off', 'httponly' => true, 'samesite' => 'Lax']);
+}
+
+/** Hat sich dieses Gerät mit Namen gemeldet? Pflicht für jeden Download. */
+function has_identity(?array $client): bool
+{
+    return is_admin() || current_person($client) !== null || current_guest() !== '';
+}
+
+/** Frühere Einträge ohne Namen von diesem Gerät dem jetzt gewählten Namen zuordnen. */
+function backfill_name(string $name, ?int $personId): void
+{
+    Db::run('UPDATE activity SET person_name = ?, person_id = ? WHERE device = ? AND person_name IS NULL AND at > ?',
+        [$name, $personId, device_id(), time() - 86400]);
+}

@@ -275,3 +275,26 @@ label.check{display:flex;gap:10px;align-items:center;color:var(--text)}
 .grid a.locked .pick{display:none}
 .lb.locked .lb-stage img{-webkit-touch-callout:none}
 .dl .btn:disabled{opacity:.5;cursor:default}
+.whois .card h1{margin-bottom:14px}
+.whois-note{margin:14px 0 0}
+.whois-privacy{margin:14px 0 0;font-size:.8rem}
+#whois-cancel{margin-top:12px}
+#whois-other{margin-top:4px}
+.wrap.wide-log{max-width:1200px}
+h2.gap-s{margin:28px 0 10px}
+.filters.h a.btn{text-decoration:none}
+.votes.log td,.votes.log-sum td{text-align:left;white-space:normal}
+.votes.log-sum th{text-align:left}
+.votes.log td:nth-child(2){width:auto;white-space:nowrap}
+.votes.log td:nth-child(3){width:100%}
+.votes.log td.t{color:var(--muted);font-variant-numeric:tabular-nums}
+.votes.log tr.day th{text-align:left;padding-top:18px;border-bottom:2px solid var(--text);color:var(--text)}
+.votes.log .d{font-size:.84rem;margin-top:2px}
+.votes.log a,.votes.log-sum a{color:var(--text)}
+.votes.log tr.k-block b,.votes.log tr.k-blocked_try b,.votes.log tr.k-unlock_fail b{color:var(--block-ink)}
+.votes.log tr.k-fav b{color:var(--brand)}
+.votes.log td:nth-child(n+3),.votes.log-sum td:nth-child(n+3){color:var(--text)}
+.votes.log td.muted{color:var(--muted)}
+.votes.log-sum th:nth-child(2),.votes.log-sum td:nth-child(2){width:auto}
+.votes.log-sum td:first-child{width:30%}
+.votes.log td:nth-child(5){white-space:nowrap;font-size:.84rem}

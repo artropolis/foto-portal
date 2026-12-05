@@ -52,6 +52,15 @@ JPG, RAW, TIFF, Video<input type="file" id="pick" multiple hidden></label>
     </ul>
   </details>
 
+  <?php $acts = Db::one('SELECT COUNT(DISTINCT COALESCE(person_name, device)) AS who, SUM(kind IN ("download", "save", "zip")) AS dl FROM activity WHERE gallery_id = ?', [$g['id']]); ?>
+  <div class="side-sec">
+    <h2>Aktivität</h2>
+    <div class="facts">
+      <div>Besucher:innen <b><?= (int) $acts['who'] ?></b></div>
+      <div>Downloads <b><?= (int) $acts['dl'] ?></b></div>
+    </div>
+    <a class="linkbtn" href="/admin/log?g=<?= (int) $g['id'] ?>">Protokoll dieser Galerie</a>
+  </div>
   <div class="side-sec">
     <h2>So ist die Galerie eingestellt</h2>
     <div class="facts">

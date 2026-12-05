@@ -2,7 +2,8 @@
 <body>
 <header class="bar">
   <?= logo(false) ?>
-  <a class="btn ghost" href="/admin/trash" style="margin-left:auto">Papierkorb<?= $trash ? ' (' . (int) $trash . ')' : '' ?></a>
+  <a class="btn ghost" href="/admin/log" style="margin-left:auto">Protokoll</a>
+  <a class="btn ghost" href="/admin/trash">Papierkorb<?= $trash ? ' (' . (int) $trash . ')' : '' ?></a>
   <a class="btn ghost" href="/admin/settings" style="margin-right:8px">Einstellungen</a>
   <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="<?= e(csrf()) ?>"><button class="btn ghost">Abmelden</button></form>
 </header>

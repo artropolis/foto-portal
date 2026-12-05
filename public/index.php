@@ -26,7 +26,7 @@ if ($path === '/health') {
         && is_dir(DATA_DIR . '/originals') && is_dir(DATA_DIR . '/previews');
     $ok = !in_array(false, $checks, true);
     if ($ok) {
-        try { purge_expired_trash(); } catch (Throwable $e) { error_log($e->getMessage()); }
+        try { purge_expired_trash(); purge_old_log(); } catch (Throwable $e) { error_log($e->getMessage()); }
         try { flush_notifications(true); } catch (Throwable $e) { error_log($e->getMessage()); }
     }
     http_response_code($ok ? 200 : 503);
@@ -62,11 +62,12 @@ if (preg_match('#^/c/([a-z0-9-]+)$#', $path, $m)) {
     if (!$c) {
         fail(404, 'Diese Seite gibt es nicht oder nicht mehr.');
     }
+    log_view('client_view', null, $c);
     render('client', ['c' => $c, 'galleries' => galleries_with_stats('g.client_id = ?', [$c['id']])]);
     exit;
 }
 
-if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join|/comment)?$#', $path, $m)) {
+if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join|/comment|/who|/guest)?$#', $path, $m)) {
     $g = Db::one('SELECT * FROM galleries WHERE slug = ? AND deleted_at IS NULL', [$m[1]]);
     if (!$g) {
         fail(404, 'Diese Galerie gibt es nicht oder nicht mehr.');
@@ -76,8 +77,10 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join|/comment)?$#',
         usleep(400000);
         if ($g['password_hash'] && password_verify((string) ($_POST['password'] ?? ''), $g['password_hash'])) {
             $_SESSION['unlocked'][$g['id']] = true;
+            log_event('unlock', $g);
             redirect('/g/' . $g['slug']);
         }
+        log_event('unlock_fail', $g);
         render('unlock', ['g' => $g, 'error' => 'Das Passwort stimmt nicht.']);
         exit;
     }
@@ -92,6 +95,49 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join|/comment)?$#',
         fail(403, 'In dieser Galerie wird nicht abgestimmt.');
     }
     $client = $g['client_id'] ? Db::one('SELECT * FROM clients WHERE id = ?', [$g['client_id']]) : null;
+    if (($m[2] ?? '') === '/who') {
+        // Gewählten Namen auf diesem Gerät merken, damit auch Downloads der Person zugeordnet werden.
+        if (!$isPost || !$client) {
+            fail(400, 'Nicht möglich.');
+        }
+        check_csrf();
+        $in = json_decode(file_get_contents('php://input') ?: '', true) ?: [];
+        $pid = (int) ($in['person'] ?? 0);
+        $p = $pid ? Db::one('SELECT id, name FROM people WHERE id = ? AND client_id = ?', [$pid, $client['id']]) : null;
+        $cookie = 'fpw' . (int) $client['id'];
+        $before = (int) ($_COOKIE[$cookie] ?? 0);
+        set_cookie($cookie, $p ? (string) $p['id'] : '');
+        set_cookie('fpg', '');
+        unset($_COOKIE['fpg']);
+        if ($p && $before !== (int) $p['id']) {
+            backfill_name($p['name'], (int) $p['id']);
+            if (empty($in['silent'])) {
+                log_event('name', $g, $client, null, '', $p);
+            }
+        }
+        json_out(['ok' => true]);
+    }
+    if (($m[2] ?? '') === '/guest') {
+        // Name ohne Abstimmungsrecht: für „Jemand anderes“ und für Galerien ohne Abstimmung.
+        if (!$isPost) {
+            fail(405, 'Nicht erlaubt.');
+        }
+        check_csrf();
+        $in = json_decode(file_get_contents('php://input') ?: '', true) ?: [];
+        $name = mb_substr(trim(preg_replace('/\s+/u', ' ', (string) ($in['name'] ?? '')) ?? ''), 0, 40);
+        if (mb_strlen($name) < 2) {
+            fail(400, 'Bitte deinen Namen eingeben.');
+        }
+        set_cookie('fpg', rawurlencode($name));
+        $_COOKIE['fpg'] = rawurlencode($name);
+        if ($client) {
+            set_cookie('fpw' . (int) $client['id'], '');
+            unset($_COOKIE['fpw' . (int) $client['id']]);
+        }
+        backfill_name($name, null);
+        log_event('name', $g, $client, null, 'ohne Abstimmung');
+        json_out(['ok' => true, 'name' => $name]);
+    }
     if (($m[2] ?? '') === '/votes') {
         session_write_close();
         json_out(['votes' => votes_of((int) $g['id']), 'people' => $people, 'comments' => comments_of((int) $g['id'])]);
@@ -111,6 +157,8 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join|/comment)?$#',
         // Eigene Kommentare (angemeldet) lösen keine Benachrichtigung aus.
         Db::run('INSERT INTO comments (file_id, person_id, body, created_at, notified) VALUES (?, ?, ?, ?, ?)', [$f['id'], $person, $body, time(), is_admin() ? 1 : 0]);
         flush_notifications();
+        log_event('comment', $g, $client, Db::one('SELECT * FROM files WHERE id = ?', [$f['id']]), $body,
+            Db::one('SELECT id, name FROM people WHERE id = ?', [$person]));
         json_out(['comments' => comments_of((int) $g['id'], (int) $f['id'])]);
     }
     if (($m[2] ?? '') === '/join') {
@@ -130,8 +178,13 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join|/comment)?$#',
                 fail(400, 'Es sind bereits zu viele Namen eingetragen.');
             }
             Db::run('INSERT INTO people (client_id, name) VALUES (?, ?)', [$client['id'], $name]);
-            $p = ['id' => (int) Db::pdo()->lastInsertId(), 'name' => $name];
+            $p = ['id' => (int) Db::pdo()->lastInsertId(), 'name' => $name, 'created' => true];
         }
+        set_cookie('fpw' . (int) $client['id'], (string) $p['id']);
+        set_cookie('fpg', '');
+        unset($_COOKIE['fpg']);
+        backfill_name($p['name'], (int) $p['id']);
+        log_event(isset($p['created']) ? 'name_new' : 'name', $g, $client, null, '', $p);
         json_out(['person' => ['id' => (int) $p['id'], 'name' => $p['name']]]);
     }
     if (($m[2] ?? '') === '/vote') {
@@ -146,6 +199,7 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join|/comment)?$#',
         if (!$f || !in_array($person, array_column($people, 'id')) || !in_array($mark, ['fav', 'block', null], true)) {
             fail(400, 'Ungültige Angaben.');
         }
+        $_vprev = Db::one('SELECT mark FROM votes WHERE file_id = ? AND person_id = ?', [$f['id'], $person])['mark'] ?? null;
         if ($mark === null) {
             Db::run('DELETE FROM votes WHERE file_id = ? AND person_id = ?', [$f['id'], $person]);
         } else {
@@ -153,11 +207,17 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join|/comment)?$#',
                 ON CONFLICT(file_id, person_id) DO UPDATE SET mark = excluded.mark, updated_at = excluded.updated_at',
                 [$f['id'], $person, $mark, time()]);
         }
+        $prev = $_vprev ?? null;
+        log_event($mark === null ? ($prev === 'block' ? 'unblock' : 'unfav') : $mark, $g, $client,
+            Db::one('SELECT * FROM files WHERE id = ?', [$f['id']]), '', Db::one('SELECT id, name FROM people WHERE id = ?', [$person]));
         json_out(['votes' => votes_of((int) $g['id'], (int) $f['id'])]);
     }
     if (($m[2] ?? '') === '/zip') {
         if (!$isPost) {
             redirect('/g/' . $g['slug']);
+        }
+        if (!has_identity($client)) {
+            fail(403, 'Bitte gib zuerst deinen Namen an, dann klappt der Download.');
         }
         if (!is_admin() && !$g['allow_download']) {
             fail(403, 'Der Download ist für diese Galerie nicht freigegeben.');
@@ -203,16 +263,21 @@ if (preg_match('#^/g/([a-z0-9-]+)(/unlock|/zip|/vote|/votes|/join|/comment)?$#',
         header('Content-Length: ' . Zip::length($entries));
         header('Cache-Control: private, no-store');
         header('X-Accel-Buffering: no');
+        $zipBytes = array_sum(array_column($entries, 'size'));
+        log_event('zip', $g, $client, null, ($want ? 'Auswahl: ' : 'Alle: ') . count($entries) . ' Dateien, ' . human_size((int) $zipBytes)
+            . ($withRaw ? ', mit RAW' : '') . ($want && count($want) <= 60 ? ' (' . implode(', ', array_column($entries, 'name')) . ')' : ''));
         Zip::stream($entries);
         exit;
     }
+    log_view('view', $g, $client);
     $sort = ($_GET['sort'] ?? '') === 'name' ? 'name' : 'time';
-    render('gallery', ['g' => $g, 'files' => sort_files($files, $sort), 'people' => $people, 'client' => $client, 'sort' => $sort]);
+    render('gallery', ['g' => $g, 'files' => sort_files($files, $sort), 'people' => $people, 'client' => $client, 'sort' => $sort,
+        'mePerson' => current_person($client), 'guest' => current_guest()]);
     exit;
 }
 
 if (preg_match('#^/f/([a-z0-9]{16})/(t|tw|l|w|v|orig|share)$#', $path, $m)) {
-    $f = Db::one('SELECT f.*, g.password_hash, g.allow_download, g.watermark, g.voting, g.id AS gid FROM files f JOIN galleries g ON g.id = f.gallery_id WHERE f.token = ? AND f.status = "ready" AND g.deleted_at IS NULL', [$m[1]]);
+    $f = Db::one('SELECT f.*, g.password_hash, g.allow_download, g.watermark, g.voting, g.client_id AS client_id_g, g.id AS gid FROM files f JOIN galleries g ON g.id = f.gallery_id WHERE f.token = ? AND f.status = "ready" AND g.deleted_at IS NULL', [$m[1]]);
     if (!$f) {
         http_response_code(404);
         exit;
@@ -227,11 +292,17 @@ if (preg_match('#^/f/([a-z0-9]{16})/(t|tw|l|w|v|orig|share)$#', $path, $m)) {
     $orig = DATA_DIR . '/originals/' . $f['disk'];
     $base = pathinfo($f['name'], PATHINFO_FILENAME);
     $marked = $f['watermark'] && !is_admin();
+    $logG = ['id' => $f['gid'], 'client_id' => $f['client_id_g'] ?? null];
+    $logFile = ['id' => $f['id'], 'name' => $f['name']];
+    $firstByte = !isset($_SERVER['HTTP_RANGE']) || preg_match('/^bytes=0-/', (string) $_SERVER['HTTP_RANGE']);
     if ($variant === 'v') {
         // Video in der Galerie abspielen: Original mit Unterstützung für Vor- und Zurückspulen.
         if ($f['kind'] !== 'video') {
             http_response_code(404);
             exit;
+        }
+        if ($firstByte && ($_SERVER['REQUEST_METHOD'] ?? '') !== 'HEAD') {
+            log_view_file('play', $logG, $logFile);
         }
         send_file($orig, video_mime($f['name']), null, false);
     }
@@ -254,7 +325,14 @@ if (preg_match('#^/f/([a-z0-9]{16})/(t|tw|l|w|v|orig|share)$#', $path, $m)) {
         exit;
     }
     if (!is_admin() && isset(blocked_ids(['id' => $f['gid'], 'voting' => $f['voting']])[(int) $f['id']])) {
+        log_event('blocked_try', $logG, null, $logFile);
         fail(403, 'Dieses Foto ist gesperrt und lässt sich nicht herunterladen.');
+    }
+    if (!has_identity($logG['client_id'] ? ['id' => $logG['client_id']] : null)) {
+        fail(403, 'Bitte gib zuerst deinen Namen an, dann klappt der Download.');
+    }
+    if ($firstByte && ($_SERVER['REQUEST_METHOD'] ?? '') !== 'HEAD') {
+        log_event($variant === 'share' ? 'save' : 'download', $logG, null, $logFile);
     }
     if ($variant === 'share') {
         // Fürs Sichern am Handy: ein JPG. Bei RAW die Großansicht, sonst das Original.
@@ -430,6 +508,50 @@ if ($path === '/admin/settings') {
     render('admin_settings', ['msg' => $msg, 'error' => $error, 'email' => (string) Db::setting('admin_email'),
         'notify' => Db::setting('notify_comments') === '1',
         'noticeDefault' => (string) Db::setting('notice_default'), 'contact' => (string) Db::setting('contact')]);
+    exit;
+}
+
+if ($path === '/admin/log' || $path === '/admin/log.csv') {
+    purge_old_log();
+    $where = ['1 = 1'];
+    $params = [];
+    $gid = (int) ($_GET['g'] ?? 0);
+    $cid = (int) ($_GET['c'] ?? 0);
+    $who = trim((string) ($_GET['p'] ?? ''));
+    $kind = (string) ($_GET['k'] ?? '');
+    if ($gid) { $where[] = 'a.gallery_id = ?'; $params[] = $gid; }
+    if ($cid) { $where[] = 'a.client_id = ?'; $params[] = $cid; }
+    if ($who !== '') { $where[] = 'a.person_name = ?'; $params[] = $who; }
+    if ($kind === 'dl') { $where[] = 'a.kind IN ("download", "save", "zip")'; }
+    elseif ($kind === 'vote') { $where[] = 'a.kind IN ("fav", "unfav", "block", "unblock", "comment")'; }
+    elseif ($kind === 'view') { $where[] = 'a.kind IN ("view", "client_view", "unlock", "unlock_fail", "name", "name_new", "play")'; }
+    $w = implode(' AND ', $where);
+    $sql = 'SELECT a.*, g.title AS gallery, c.name AS client FROM activity a
+        LEFT JOIN galleries g ON g.id = a.gallery_id LEFT JOIN clients c ON c.id = a.client_id WHERE ' . $w . ' ORDER BY a.at DESC, a.id DESC';
+    if ($path === '/admin/log.csv') {
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="protokoll-' . date('Y-m-d') . '.csv"');
+        $out = fopen('php://output', 'w');
+        fwrite($out, "\xEF\xBB\xBF");
+        fputcsv($out, ['Zeit', 'Kunde', 'Galerie', 'Name', 'Aktion', 'Datei', 'Details', 'Gerät', 'Gerätekennung'], ';');
+        foreach (Db::all($sql, $params) as $r) {
+            fputcsv($out, [date('d.m.Y H:i:s', (int) $r['at']), $r['client'], $r['gallery'], $r['person_name'],
+                LOG_KINDS[$r['kind']] ?? $r['kind'], $r['file_name'], $r['detail'], $r['device_label'], $r['device']], ';');
+        }
+        exit;
+    }
+    $page = max(1, (int) ($_GET['s'] ?? 1));
+    $rows = Db::all($sql . ' LIMIT 201 OFFSET ' . (($page - 1) * 200), $params);
+    $summary = Db::all('SELECT COALESCE(a.person_name, "ohne Namen") AS name, MAX(a.person_id IS NOT NULL) AS voter,
+        SUM(a.kind IN ("view", "client_view")) AS views, SUM(a.kind IN ("download", "save")) AS files,
+        SUM(a.kind = "zip") AS zips, SUM(a.kind = "fav") - SUM(a.kind = "unfav") AS favs,
+        SUM(a.kind = "block") - SUM(a.kind = "unblock") AS blocks, SUM(a.kind = "comment") AS comments,
+        COUNT(DISTINCT a.device) AS devices, MAX(a.at) AS last
+        FROM activity a WHERE ' . $w . ' GROUP BY COALESCE(a.person_name, "ohne Namen") ORDER BY last DESC', $params);
+    render('admin_log', ['rows' => $rows, 'summary' => $summary, 'page' => $page, 'gid' => $gid, 'cid' => $cid, 'who' => $who, 'kind' => $kind,
+        'galleryRow' => $gid ? Db::one('SELECT * FROM galleries WHERE id = ?', [$gid]) : null,
+        'clientRow' => $cid ? Db::one('SELECT * FROM clients WHERE id = ?', [$cid]) : null,
+        'clients' => Db::all('SELECT id, name FROM clients ORDER BY name COLLATE NOCASE')]);
     exit;
 }
 

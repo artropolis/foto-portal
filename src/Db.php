@@ -158,6 +158,29 @@ final class Db
             // Papierkorb: gelöschte Galerien bleiben 30 Tage wiederherstellbar.
             $pdo->exec('ALTER TABLE galleries ADD COLUMN deleted_at INTEGER; PRAGMA user_version = 9;');
         }
+        if ($version < 10) {
+            // Protokoll: wer hat wann was angesehen, markiert, kommentiert oder heruntergeladen.
+            // Namen und Dateinamen werden mitgeschrieben, damit Einträge auch nach dem Löschen lesbar bleiben.
+            $pdo->exec('
+                CREATE TABLE activity (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    at INTEGER NOT NULL,
+                    client_id INTEGER REFERENCES clients(id) ON DELETE CASCADE,
+                    gallery_id INTEGER REFERENCES galleries(id) ON DELETE CASCADE,
+                    file_id INTEGER REFERENCES files(id) ON DELETE SET NULL,
+                    person_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+                    person_name TEXT,
+                    file_name TEXT,
+                    device TEXT,
+                    device_label TEXT,
+                    kind TEXT NOT NULL,
+                    detail TEXT
+                );
+                CREATE INDEX activity_gallery ON activity(gallery_id, at);
+                CREATE INDEX activity_at ON activity(at);
+                PRAGMA user_version = 10;
+            ');
+        }
     }
 
     /** Schreibt eine in sich stimmige Kopie der Datenbank, auch während jemand gerade abstimmt. */
